@@ -1,505 +1,71 @@
 <!DOCTYPE html>
-<html lang="it"><head>
+<html lang="it">
+<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Jazzmagic Guitar Studio Suite 1.2</title>
-  <script type="text/javascript" id="www-widgetapi-script" src="https://www.youtube.com/s/player/05692067/www-widgetapi.vflset/www-widgetapi.js" async=""></script><script type="text/javascript" id="www-widgetapi-script" src="https://www.youtube.com/s/player/4478f82b/www-widgetapi.vflset/www-widgetapi.js" async="">
-let dbL=null,pS=0,pC=0,aC=null,mN=null,pN=null;
-const req=indexedDB.open('JazzmagicLocalDB',1);
-req.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains('f'))d.createObjectStore('f',{keyPath:'id'});if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{keyPath:'k'});};
-req.onsuccess=e=>{dbL=e.target.result;const tx=dbL.transaction(['f','s'],'readonly');tx.objectStore('f').getAll().onsuccess=ev=>{(ev.target.result||[]).forEach(x=>{const fl=new File([x.b],x.n,{type:x.b.type});if(x.t==='pdf'&&!libreriaPdfLocali.some(i=>i.name===fl.name))libreriaPdfLocali.push(fl);if(x.t==='aud'&&!libreriaAudioLocali.some(i=>i.name===fl.name))libreriaAudioLocali.push(fl);});aggiornaInterfacciaLibreria();};tx.objectStore('s').getAll().onsuccess=async ev=>{for(const r of(ev.target.result||[])){if(r.k==='m'&&r.b)caricaMediaLocaleOUrl(new File([r.b],r.n,{type:r.b.type}),r.n,true);if(r.k==='p'&&r.b)await caricaPdfDaFile(new File([r.b],r.n,{type:'application/pdf'}));}};};
-const origAdd=aggiungiFileAllaLibreria;aggiungiFileAllaLibreria=function(fl){origAdd(fl);if(!dbL)return;const tx=dbL.transaction('f','readwrite');libreriaAudioLocali.forEach(f=>tx.objectStore('f').put({id:'aud:'+f.name,t:'aud',n:f.name,b:f}));libreriaPdfLocali.forEach(f=>tx.objectStore('f').put({id:'pdf:'+f.name,t:'pdf',n:f.name,b:f}));};
-const origM=caricaMediaLocaleOUrl;caricaMediaLocaleOUrl=function(s,n,isF){origM(s,n,isF);if(dbL&&isF)dbL.transaction('s','readwrite').objectStore('s').put({k:'m',n:n,b:s});};
-const origP=caricaPdfDaFile;caricaPdfDaFile=async function(f){await origP(f);if(dbL)dbL.transaction('s','readwrite').objectStore('s').put({k:'p',n:f.name,b:f});};
-document.getElementById('tastoAzzeraLib').addEventListener('click',()=>{if(dbL){const tx=dbL.transaction(['f','s'],'readwrite');tx.objectStore('f').clear();tx.objectStore('s').clear();}});
-
-function initP(){
-  if(aC)return;
-  const AC=window.AudioContext||window.webkitAudioContext;
-  if(!AC)return;
-  aC=new AC();
-  mN=aC.createMediaElementSource(riproduttore);
-  const dryG=aC.createGain();
-  const wetG=aC.createGain();
-  dryG.gain.value=1;
-  wetG.gain.value=0;
-
-  const bufLen=aC.sampleRate*2;
-  const sawBuf=aC.createBuffer(1,bufLen,aC.sampleRate);
-  const winBuf=aC.createBuffer(1,bufLen,aC.sampleRate);
-  const sD=sawBuf.getChannelData(0);
-  const wD=winBuf.getChannelData(0);
-  for(let i=0;i<bufLen;i++){
-    const p=i/bufLen;
-    sD[i]=p;
-    wD[i]=Math.sin(Math.PI*p);
-  }
-
-  const GRAIN=0.085;
-  const d1=aC.createDelay(1.0);
-  const d2=aC.createDelay(1.0);
-  const g1=aC.createGain();
-  const g2=aC.createGain();
-  g1.gain.value=0;
-  g2.gain.value=0;
-
-  const lfo1=aC.createBufferSource();
-  const lfo2=aC.createBufferSource();
-  lfo1.buffer=sawBuf; lfo2.buffer=sawBuf;
-  lfo1.loop=true; lfo2.loop=true;
-
-  const depth1=aC.createGain();
-  const depth2=aC.createGain();
-  depth1.gain.value=GRAIN;
-  depth2.gain.value=GRAIN;
-
-  lfo1.connect(depth1); depth1.connect(d1.delayTime);
-  lfo2.connect(depth2); depth2.connect(d2.delayTime);
-
-  const wLfo1=aC.createBufferSource();
-  const wLfo2=aC.createBufferSource();
-  wLfo1.buffer=winBuf; wLfo2.buffer=winBuf;
-  wLfo1.loop=true; wLfo2.loop=true;
-
-  wLfo1.connect(g1.gain);
-  wLfo2.connect(g2.gain);
-
-  mN.connect(dryG); dryG.connect(aC.destination);
-  mN.connect(d1); d1.connect(g1); g1.connect(wetG);
-  mN.connect(d2); d2.connect(g2); g2.connect(wetG);
-  wetG.connect(aC.destination);
-
-  const t0=aC.currentTime+0.02;
-  lfo1.start(t0,0);
-  wLfo1.start(t0,0);
-  lfo2.start(t0,1.0);
-  wLfo2.start(t0,1.0);
-
-  pN={dryG,wetG,lfo1,lfo2,wLfo1,wLfo2,GRAIN};
-}
-riproduttore.addEventListener('play',()=>{
-  if(!aC)initP();
-  if(aC&&aC.state==='suspended')aC.resume();
-  upP();
-});
-function upP(){
-  const tc=pS*100+pC;
-  const rt=Math.pow(2,tc/1200);
-  const hz=440*rt;
-  document.getElementById('valoreSemitoni').textContent=(pS>0?'+':'')+pS;
-  document.getElementById('valoreCentesimi').textContent=(pC>0?'+':'')+Number(pC.toFixed(1));
-  document.getElementById('riepilogoPitch').textContent=(pS>0?'+':'')+pS+' st | '+(pC>0?'+':'')+Number(pC.toFixed(1))+' ct ('+hz.toFixed(1)+' Hz)';
-  if(modalitaMedia==='local'&&!riproduttore.paused&&!aC)initP();
-  if(aC&&aC.state==='suspended')aC.resume();
-  if(pN){
-    const active=Math.abs(tc)>0.05;
-    pN.dryG.gain.setTargetAtTime(active?0:1,aC.currentTime,0.015);
-    pN.wetG.gain.setTargetAtTime(active?1:0,aC.currentTime,0.015);
-    const freq=(1-rt)/pN.GRAIN;
-    const rate=freq*2;
-    pN.lfo1.playbackRate.value=rate;
-    pN.lfo2.playbackRate.value=rate;
-    pN.wLfo1.playbackRate.value=Math.abs(rate);
-    pN.wLfo2.playbackRate.value=Math.abs(rate);
-  }
-}
-document.getElementById('cursoreSemitoni').oninput=e=>{pS=+e.target.value;upP();};
-document.getElementById('cursoreCentesimi').oninput=e=>{pC=+e.target.value;upP();};
-document.getElementById('semiMenoBtn').onclick=()=>{pS=Math.max(-12,pS-1);document.getElementById('cursoreSemitoni').value=pS;upP();};
-document.getElementById('semiPiuBtn').onclick=()=>{pS=Math.min(12,pS+1);document.getElementById('cursoreSemitoni').value=pS;upP();};
-document.getElementById('centMenoBtn').onclick=()=>{pC=Math.max(-100,+(pC-1).toFixed(1));document.getElementById('cursoreCentesimi').value=pC;upP();};
-document.getElementById('centPiuBtn').onclick=()=>{pC=Math.min(100,+(pC+1).toFixed(1));document.getElementById('cursoreCentesimi').value=pC;upP();};
-document.getElementById('preset432Btn').onclick=()=>{pS=0;pC=+(1200*Math.log2(432/440)).toFixed(2);document.getElementById('cursoreSemitoni').value=0;document.getElementById('cursoreCentesimi').value=pC;upP();};
-document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElementById('cursoreSemitoni').value=0;document.getElementById('cursoreCentesimi').value=0;upP();};
-</script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="https://cloudflare.com"></script>
+  <script src="https://youtube.com"></script>
   <style>
     :root {
-      --bg-dark: #121215;
-      --bg-panel: #1e1e24;
-      --bg-card: #2a2a32;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --gold: #d97706;
-      --green: #10b981;
-      --red: #ef4444;
-      --text-main: #f4f4f5;
-      --text-muted: #a1a1aa;
-      --border: #3f3f46;
+      --bg-dark: #121215; --bg-panel: #1e1e24; --bg-card: #2a2a32;
+      --accent: #3b82f6; --accent-hover: #2563eb; --gold: #d97706;
+      --green: #10b981; --red: #ef4444; --text-main: #f4f4f5;
+      --text-muted: #a1a1aa; --border: #3f3f46;
     }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg-dark);
-      color: var(--text-main);
-      height: 100vh;
-      overflow: hidden;
-      user-select: none;
-    }
-
-    /* SCHERMATA LOGIN */
-    #schermataLogin {
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(circle at center, #272730 0%, #09090b 100%);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      z-index: 9999;
-      padding: 20px;
-    }
-
-    .box-login {
-      background-color: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 32px;
-      max-width: 440px;
-      width: 100%;
-      text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .copertina-login {
-      width: 100%;
-      max-height: 210px;
-      object-fit: cover;
-      border-radius: 12px;
-      border: 2px solid var(--gold);
-      background: linear-gradient(135deg, #1e1b4b, #451a03);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 140px;
-      font-size: 3rem;
-    }
-
-    .box-login h1 {
-      font-size: 1.4rem;
-      color: #fbbf24;
-      letter-spacing: 0.02em;
-    }
-
-    .input-pin {
-      width: 190px;
-      padding: 12px;
-      font-size: 1.5rem;
-      text-align: center;
-      letter-spacing: 8px;
-      background-color: #09090b;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      color: white;
-      outline: none;
-    }
-
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-dark); color: var(--text-main); height: 100vh; overflow: hidden; user-select: none; }
+    #schermataLogin { position: fixed; inset: 0; background: radial-gradient(circle at center, #272730 0%, #09090b 100%); display: flex; justify-content: center; align-items: center; z-index: 9999; padding: 20px; }
+    .box-login { background-color: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .copertina-login { width: 100%; max-height: 210px; object-fit: cover; border-radius: 12px; border: 2px solid var(--gold); background: linear-gradient(135deg, #1e1b4b, #451a03); display: flex; align-items: center; justify-content: center; min-height: 140px; font-size: 3rem; }
+    .box-login h1 { font-size: 1.4rem; color: #fbbf24; letter-spacing: 0.02em; }
+    .input-pin { width: 190px; padding: 12px; font-size: 1.5rem; text-align: center; letter-spacing: 8px; background-color: #09090b; border: 1px solid var(--border); border-radius: 8px; color: white; outline: none; }
     .input-pin:focus { border-color: var(--gold); }
-
-    .errore-pin {
-      color: #f87171;
-      font-size: 0.85rem;
-      min-height: 20px;
-    }
-
-    .link-azione {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 0.8rem;
-      text-decoration: underline;
-      cursor: pointer;
-    }
-
+    .errore-pin { color: #f87171; font-size: 0.85rem; min-height: 20px; }
+    .link-azione { background: none; border: none; color: var(--text-muted); font-size: 0.8rem; text-decoration: underline; cursor: pointer; }
     .link-azione:hover { color: white; }
-
-    .area-cambio-pin {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      width: 100%;
-      background-color: #141418;
-      padding: 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
-
-    .area-cambio-pin input {
-      padding: 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: #09090b;
-      color: white;
-      text-align: center;
-    }
-
-    /* SUITE PRINCIPALE */
-    #appSuite {
-      display: none;
-      flex-direction: column;
-      height: 100vh;
-      width: 100vw;
-    }
-
-    /* BARRA SUPERIORE CLOUD & YOUTUBE */
-    .barra-cloud {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background-color: #18181f;
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
-      font-size: 0.82rem;
-    }
-
-    .barra-cloud input[type="text"] {
-      background-color: #09090b;
-      border: 1px solid var(--border);
-      color: white;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      min-width: 190px;
-      flex: 1;
-    }
-
-    .area-lavoro {
-      display: flex;
-      flex: 1;
-      overflow: hidden;
-      width: 100%;
-    }
-
-    /* SIDEBAR LIBRERIA */
-    .sidebar-libreria {
-      width: 270px;
-      min-width: 220px;
-      background-color: #16161c;
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      padding: 10px;
-      gap: 8px;
-      overflow-y: auto;
-    }
-
+    .area-cambio-pin { display: none; flex-direction: column; gap: 8px; width: 100%; background-color: #141418; padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+    .area-cambio-pin input { padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: #09090b; color: white; text-align: center; }
+    #appSuite { display: none; flex-direction: column; height: 100vh; width: 100vw; }
+    .barra-cloud { display: flex; align-items: center; gap: 8px; background-color: #18181f; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; font-size: 0.82rem; }
+    .barra-cloud input[type="text"] { background-color: #09090b; border: 1px solid var(--border); color: white; padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; min-width: 190px; flex: 1; }
+    .area-lavoro { display: flex; flex: 1; overflow: hidden; width: 100%; }
+    .sidebar-libreria { width: 270px; min-width: 220px; background-color: #16161c; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px; gap: 8px; overflow-y: auto; }
     .sidebar-libreria.nascosta { display: none; }
-
-    .titolo-sezione-lib {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-weight: 700;
-      margin-top: 6px;
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .lista-elementi {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      max-height: 220px;
-      overflow-y: auto;
-    }
-
-    .elemento-lib {
-      background-color: var(--bg-card);
-      padding: 7px 9px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border: 1px solid transparent;
-      gap: 6px;
-    }
-
+    .titolo-sezione-lib { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; margin-top: 6px; display: flex; justify-content: space-between; }
+    .lista-elementi { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+    .elemento-lib { background-color: var(--bg-card); padding: 7px 9px; border-radius: 6px; font-size: 0.78rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border: 1px solid transparent; gap: 6px; }
     .elemento-lib:hover { border-color: var(--accent); background-color: #343440; }
     .elemento-lib span.nome-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .badge-abb {
-      background-color: var(--green);
-      color: #052e16;
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 5px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-
-    /* PANNELLI CENTRALI */
-    .pannello {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      padding: 10px;
-      gap: 8px;
-      overflow-y: auto;
-      min-width: 250px;
-    }
-
+    .badge-abb { background-color: var(--green); color: #052e16; font-size: 0.65rem; font-weight: 700; padding: 2px 5px; border-radius: 4px; flex-shrink: 0; }
+    .pannello { display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 8px; overflow-y: auto; min-width: 250px; }
     .lato-sinistro { width: 44%; background-color: var(--bg-dark); }
     .lato-destro { flex: 1; background-color: #18181d; }
-
-    .divisore {
-      width: 10px;
-      background-color: var(--border);
-      cursor: col-resize;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      touch-action: none;
-      z-index: 20;
-    }
-
+    .divisore { width: 10px; background-color: var(--border); cursor: col-resize; display: flex; align-items: center; justify-content: center; touch-action: none; z-index: 20; }
     .divisore:hover, .divisore.attivo { background-color: var(--accent); }
     .divisore::after { content: "⋮"; color: var(--text-muted); font-size: 16px; }
-
-    .intestazione {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background-color: var(--bg-panel);
-      padding: 7px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
+    .intestazione { display: flex; justify-content: space-between; align-items: center; background-color: var(--bg-panel); padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); flex-wrap: wrap; gap: 6px; }
     .intestazione h2 { font-size: 0.9rem; font-weight: 600; }
-
-    .btn {
-      background-color: var(--bg-card);
-      color: var(--text-main);
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
+    .btn { background-color: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
     .btn:hover { background-color: #3f3f4a; }
     .btn-primary { background-color: var(--accent); border-color: var(--accent); color: white; }
     .btn-gold { background-color: var(--gold); border-color: var(--gold); color: white; font-weight: 600; }
     .btn-green { background-color: var(--green); border-color: var(--green); color: #052e16; font-weight: 600; }
     .btn-red { background-color: rgba(239, 68, 68, 0.25); border-color: var(--red); color: #fca5a5; }
-
-    .area-player {
-      flex: 1;
-      min-height: 150px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      background-color: #09090b;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      overflow: hidden;
-      position: relative;
-    }
-
+    .area-player { flex: 1; min-height: 150px; display: flex; flex-direction: column; justify-content: center; align-items: center; background-color: #09090b; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; position: relative; }
     video, #contenitoreYt { width: 100%; height: 100%; max-height: 100%; outline: none; }
-
-    .avviso-yt {
-      display: none;
-      position: absolute;
-      inset: 0;
-      background: rgba(9,9,11,0.94);
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      padding: 16px;
-      text-align: center;
-      gap: 10px;
-      z-index: 10;
-    }
-
-    .scatola-controlli {
-      background-color: var(--bg-panel);
-      padding: 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
+    .avviso-yt { display: none; position: absolute; inset: 0; background: rgba(9,9,11,0.94); flex-direction: column; justify-content: center; align-items: center; padding: 16px; text-align: center; gap: 10px; z-index: 10; }
+    .scatola-controlli { background-color: var(--bg-panel); padding: 10px; border-radius: 8px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
     .riga-controlli { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-    .griglia-tasti {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 4px;
-    }
-
-    .tasto-vel {
-      background-color: var(--bg-card);
-      color: var(--text-main);
-      border: 1px solid var(--border);
-      padding: 5px 2px;
-      border-radius: 5px;
-      font-size: 0.75rem;
-      cursor: pointer;
-    }
-
+    .griglia-tasti { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .tasto-vel { background-color: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); padding: 5px 2px; border-radius: 5px; font-size: 0.75rem; cursor: pointer; }
     .tasto-vel.attivo { background-color: var(--accent); border-color: var(--accent); color: white; font-weight: 700; }
-
-    .badge-tempo {
-      background-color: #09090b;
-      padding: 4px 7px;
-      border-radius: 4px;
-      font-family: monospace;
-      font-size: 0.78rem;
-      border: 1px solid var(--border);
-      color: var(--accent);
-    }
-
-    .area-spartito {
-      flex: 1;
-      background-color: #101014;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      overflow-y: auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      position: relative;
-    }
-
-    .foglio-pdf {
-      max-width: 100%;
-      height: auto;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
-      background: white;
-    }
-
-    .iframe-pdf {
-      width: 100%;
-      height: 100%;
-      min-height: 500px;
-      border: none;
-      background: white;
-      border-radius: 4px;
-    }
-
+    .box-pitch { background-color: #141419; border: 1px solid var(--border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .badge-tempo { background-color: #09090b; padding: 4px 7px; border-radius: 4px; font-family: monospace; font-size: 0.78rem; border: 1px solid var(--border); color: var(--accent); }
+    .area-spartito { flex: 1; background-color: #101014; border-radius: 8px; border: 1px solid var(--border); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; }
+    .foglio-pdf { max-width: 100%; height: auto; box-shadow: 0 4px 16px rgba(0,0,0,0.6); background: white; }
+    .iframe-pdf { width: 100%; height: 100%; min-height: 500px; border: none; background: white; border-radius: 4px; }
     .testo-attesa { color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 20px; }
-
     @media (max-width: 820px) {
       .area-lavoro { flex-direction: column; overflow-y: auto; }
       .lato-sinistro { width: 100%; height: auto; min-height: 420px; }
@@ -507,179 +73,35 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
       .divisore { width: 100%; height: 10px; cursor: row-resize; }
       .sidebar-libreria { width: 100%; max-height: 240px; }
     }
-  .box-pitch{background:#141419;border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px}</style>
+  </style>
 </head>
 <body>
-
-  <!-- SCHERMATA DI ACCESSO -->
-  <div id="schermataLogin" style="display: none;">
+  <div id="schermataLogin">
     <div class="box-login">
       <div id="boxImmagineLogin" class="copertina-login">🎸</div>
-      <h1>Jazzmagic Guitar Studio Suite 1.0</h1>
+      <h1>Jazzmagic Guitar Studio Suite 1.2</h1>
       <p style="font-size: 0.85rem; color: var(--text-muted);">Inserisci il PIN a 6 cifre (predefinito: 123456)</p>
       <input type="password" id="campoPin" class="input-pin" maxlength="6" inputmode="numeric" placeholder="••••••">
       <button type="button" class="btn btn-gold" id="tastoEntra" style="width: 190px; justify-content: center; padding: 10px;">🔓 Accedi alla Suite</button>
       <div id="messaggioErrorePin" class="errore-pin"></div>
-
       <div style="display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;">
         <button type="button" class="link-azione" id="tastoMostraCambioPin">Modifica PIN di accesso</button>
         <label class="link-azione" for="scegliFotoLogin">Cambia immagine copertina</label>
         <input type="file" id="scegliFotoLogin" accept="image/*" style="display:none;">
       </div>
-
       <div id="areaCambioPin" class="area-cambio-pin">
         <input type="password" id="pinVecchio" maxlength="6" inputmode="numeric" placeholder="PIN attuale (6 cifre)">
         <input type="password" id="pinNuovo" maxlength="6" inputmode="numeric" placeholder="Nuovo PIN (6 cifre)">
         <button type="button" class="btn btn-primary" id="tastoSalvaPin" style="justify-content: center;">Salva nuovo PIN</button>
       </div>
-    </div>
-  </div>
-
-  <!-- APPLICAZIONE PRINCIPALE -->
-  <div id="appSuite" style="display: flex;">
-    <!-- BARRA SUPERIORE CLOUD & YOUTUBE -->
-    <div class="barra-cloud">
-      <button type="button" class="btn" id="tastoToggleLib" title="Mostra/Nascondi Libreria">📚 Libreria</button>
-      <input type="text" id="urlAudioYt" placeholder="Incolla link YouTube o URL MP3/MP4...">
-      <button type="button" class="btn btn-primary" id="caricaAudioYtBtn">Carica Audio/YT</button>
-      <input type="text" id="urlPdfCloud" placeholder="Incolla URL PDF (es. da GitHub)...">
-      <button type="button" class="btn btn-primary" id="caricaPdfCloudBtn">Carica PDF</button>
-      <button type="button" class="btn btn-gold" id="salvaInCloudBtn">⭐ Salva in Cloud</button>
-      <button type="button" class="btn" id="tastoBlocca" title="Torna al Login">🔒</button>
-    </div>
-
-    <div class="area-lavoro" id="areaLavoro">
-      <!-- SIDEBAR LIBRERIA -->
-      <aside class="sidebar-libreria" id="sidebarLibreria">
-        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-          <label for="scegliCartella" class="btn btn-primary" style="flex:1; justify-content:center;">📂 Cartella PC</label>
-          <input type="file" id="scegliCartella" webkitdirectory="" directory="" multiple="" style="display:none;">
-          <button type="button" class="btn btn-red" id="tastoAzzeraLib" title="Azzera libreria">🗑️ Azzera</button>
-        </div>
-
-        <div style="display: flex; gap: 6px;">
-          <label for="scegliFileMultipli" class="btn" style="flex:1; justify-content:center;">➕ Aggiungi File (iPad/PC)</label>
-          <input type="file" id="scegliFileMultipli" multiple="" accept=".mp3,.wav,.m4a,.aac,.mp4,.mov,.pdf,audio/*,video/*,application/pdf" style="display:none;">
-        </div>
-
-        <div style="display: flex; gap: 6px;">
-          <button type="button" class="btn" id="esportaBackupBtn" style="flex:1; justify-content:center;">⬇ Esporta</button>
-          <label for="importaBackupInput" class="btn" style="flex:1; justify-content:center;">⬆ Importa</label>
-          <input type="file" id="importaBackupInput" accept=".json,application/json" style="display:none;">
-        </div>
-
-        <div class="titolo-sezione-lib"><span>🌐 Libreria Cloud / YT</span><span id="contaCloud">0</span></div>
-        <div class="lista-elementi" id="listaCloud"></div>
-
-        <div class="titolo-sezione-lib"><span>🎵 Audio / Video Locali</span><span id="contaAudio">0</span></div>
-        <div class="lista-elementi" id="listaAudio"></div>
-
-        <div class="titolo-sezione-lib"><span>🎼 Partiture PDF Locali</span><span id="contaPdf">0</span></div>
-        <div class="lista-elementi" id="listaPdf"></div>
-      </aside>
-
-      <!-- PANNELLO SINISTRO: PLAYER -->
-      <section class="pannello lato-sinistro" id="pannelloSinistro">
-        <div class="intestazione">
-          <h2 id="titoloMediaAttivo">🎵 Disney Peaceful Guitar - Chim Chim Cher-ee (Disney Guitar The Molly Miller Sessions).mp4</h2>
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <label for="scegliMediaSingolo" class="btn btn-primary">📂 Apri Audio/Video</label>
-            <input type="file" id="scegliMediaSingolo" accept=".mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/mpeg,audio/mp3,audio/wav,audio/x-m4a,audio/*,video/*" style="display:none;">
-            <button type="button" class="btn btn-red" id="chiudiMediaBtn" title="Chiudi media">✕</button>
-          </div>
-        </div>
-
-        <div class="area-player" id="areaPlayer">
-          <p class="testo-attesa" id="messaggioMedia" style="display: none;">Nessun file caricato.<br>Scegli un MP3/Video dal dispositivo o carica un link YouTube.</p>
-          <video id="riproduttore" controls="" playsinline="" webkit-playsinline="" preload="metadata" style="display: block;" src="blob:https://finanza1957.github.io/eb673128-f895-41de-a93e-6679d10e49ce"></video>
-          <div id="contenitoreYt" style="display: none;"><iframe id="playerYtTarget" style="width:100%; height:100%;" frameborder="0" allowfullscreen="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" title="YouTube video player" width="640" height="360" src="https://www.youtube.com/embed/M4Gmta0wCKk?playsinline=1&amp;rel=0&amp;modestbranding=1&amp;origin=https%3A%2F%2Ffinanza1957.github.io&amp;enablejsapi=1&amp;widgetid=1&amp;forigin=https%3A%2F%2Ffinanza1957.github.io%2Fjazzmagic-studio%2F&amp;aoriginsup=1&amp;vf=6"></iframe></div>
-          <div id="avvisoYt" class="avviso-yt" style="display: none;">
-            <p style="color:#fca5a5; font-weight:600;">Video YouTube non riproducibile qui (Errore 150/153)</p>
-            <p style="font-size:0.8rem; color:var(--text-muted);">L'autore ha bloccato l'incorporamento esterno oppure la pagina non è su HTTPS.</p>
-            <a id="linkEsternoYt" href="https://www.youtube.com/watch?v=M4Gmta0wCKk" target="_blank" class="btn btn-gold">↗ Apri video su YouTube</a>
-          </div>
-        </div>
-
-        <div class="scatola-controlli">
-          <div class="riga-controlli">
-            <button type="button" class="btn" id="tastoInizio">⏮ Inizio</button>
-            <button type="button" class="btn" id="tastoPlayPausa">⏯ Play / Pausa</button>
-            <button type="button" class="btn" id="tastoFissaA">Fissa A</button>
-            <span class="badge-tempo" id="testoA">--:--</span>
-            <button type="button" class="btn" id="tastoFissaB">Fissa B</button>
-            <span class="badge-tempo" id="testoB">--:--</span>
-            <button type="button" class="btn" id="tastoLoop">Loop: OFF</button>
-            <button type="button" class="btn btn-red" id="tastoResetLoop">✕</button>
-          </div>
-
-          <div class="riga-controlli">
-            <label for="cursoreVel" style="font-size:0.82rem; font-weight:600; min-width:105px;">Velocità: <span id="valoreVel">100%</span></label>
-            <input type="range" id="cursoreVel" min="0.05" max="1.00" step="0.01" value="1.00" style="flex:1; accent-color:var(--accent);">
-          </div>
-
-          <div class="griglia-tasti">
-            <button type="button" class="tasto-vel" data-vel="0.05">5%</button>
-            <button type="button" class="tasto-vel" data-vel="0.10">10%</button>
-            <button type="button" class="tasto-vel" data-vel="0.20">20%</button>
-            <button type="button" class="tasto-vel" data-vel="0.30">30%</button>
-            <button type="button" class="tasto-vel" data-vel="0.40">40%</button>
-            <button type="button" class="tasto-vel" data-vel="0.50">50%</button>
-            <button type="button" class="tasto-vel" data-vel="0.60">60%</button>
-            <button type="button" class="tasto-vel" data-vel="0.70">70%</button>
-            <button type="button" class="tasto-vel" data-vel="0.80">80%</button>
-            <button type="button" class="tasto-vel" data-vel="0.90">90%</button>
-            <button type="button" class="tasto-vel attivo" data-vel="1.00" style="grid-column: span 2;">100%</button>
-          </div>
-
-          <div style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--text-muted);">
-            <input type="checkbox" id="mantieniPitch" checked="">
-            <label for="mantieniPitch">Mantieni intonazione originale (Time-Stretch senza cambio pitch)</label></div><div class="box-pitch"><div class="riga-controlli" style="justify-content:space-between"><span style="font-size:.8rem;font-weight:600;color:#fbbf24">🎛️ Intonazione: <span id="riepilogoPitch">0 st | 0 ct (440.0 Hz)</span></span><div style="display:flex;gap:4px"><button type="button" class="btn btn-gold" id="preset432Btn" style="padding:3px 7px;font-size:.72rem">432 Hz</button><button type="button" class="btn" id="resetPitchBtn" style="padding:3px 7px;font-size:.72rem">440 Hz</button></div></div><div class="riga-controlli"><label style="font-size:.76rem;min-width:85px">Semitoni: <strong id="valoreSemitoni">0</strong></label><button type="button" class="btn" id="semiMenoBtn" style="padding:2px 7px">-1</button><input type="range" id="cursoreSemitoni" min="-12" max="12" step="1" value="0" style="flex:1;accent-color:var(--gold)"><button type="button" class="btn" id="semiPiuBtn" style="padding:2px 7px">+1</button></div><div class="riga-controlli"><label style="font-size:.76rem;min-width:85px">Centesimi: <strong id="valoreCentesimi">0</strong></label><button type="button" class="btn" id="centMenoBtn" style="padding:2px 7px">-1</button><input type="range" id="cursoreCentesimi" min="-100" max="100" step="0.1" value="0" style="flex:1;accent-color:var(--gold)"><button type="button" class="btn" id="centPiuBtn" style="padding:2px 7px">+1</button></div></div>
-        </div>
-      </section>
-
-      <!-- DIVISORE TRASCINABILE -->
-      <div class="divisore" id="divisoreCentrale" title="Trascina per ridimensionare"></div>
-
-      <!-- PANNELLO DESTRO: PARTITURA PDF -->
-      <section class="pannello lato-destro" id="pannelloDestro">
-        <div class="intestazione">
-          <h2 id="titoloPdfAttivo">🎼 Partitura (PDF)</h2>
-          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn" id="zoomMeno">➖</button>
-            <span id="testoZoom" style="font-size:0.78rem; color:var(--text-muted);">100%</span>
-            <button type="button" class="btn" id="zoomPiu">➕</button>
-            <label for="scegliPdfSingolo" class="btn btn-primary">📂 Apri PDF</label>
-            <input type="file" id="scegliPdfSingolo" accept=".pdf,application/pdf" style="display:none;">
-            <button type="button" class="btn btn-red" id="chiudiPdfBtn" title="Chiudi PDF">✕</button>
-          </div>
-        </div>
-
-        <div class="intestazione" style="padding: 6px 10px;">
-          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn" id="tastoRegistraScroll">⏺ Registra il mio scroll</button>
-            <button type="button" class="btn" id="tastoSyncAuto">▶ Sync Auto: OFF</button>
-            <button type="button" class="btn btn-red" id="tastoCancellaScroll" title="Cancella traccia scroll">🗑️</button>
-            <button type="button" class="btn" id="tastoPdfCima">⬆ Cima</button>
-          </div>
-          <span id="statoScrollLabel" style="font-size:0.75rem; color:var(--text-muted);">Nessuna traccia</span>
-        </div>
-
-        <div class="area-spartito" id="scatolaSpartito">
-          <p class="testo-attesa">Nessuna partitura caricata.<br>Apri un PDF locale oppure carica un PDF dal tuo repository GitHub.</p>
-        </div>
-      </section>
-    </div>
-  </div>
-
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
 
-    // --- 1. LOGIN & PIN ---
+    // 1. LOGIN & PIN
     const PIN_KEY = 'jazzmagic_suite_pin';
     const IMG_KEY = 'jazzmagic_suite_cover';
     const CLOUD_KEY = 'jazzmagic_suite_cloud_lib';
     const SCROLL_KEY = 'jazzmagic_suite_scroll_tracks';
-
     if (!localStorage.getItem(PIN_KEY)) localStorage.setItem(PIN_KEY, '123456');
 
     const schermataLogin = document.getElementById('schermataLogin');
@@ -692,7 +114,7 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
     function caricaCopertinaSalvata() {
       const imgData = localStorage.getItem(IMG_KEY);
       if (imgData) {
-        boxImmagineLogin.innerHTML = `<img src="${imgData}" style="width:100%; max-height:200px; object-fit:cover; border-radius:10px;">`;
+        boxImmagineLogin.innerHTML = '<img src="' + imgData + '" style="width:100%; max-height:200px; object-fit:cover; border-radius:10px;">';
         boxImmagineLogin.style.padding = '0';
       }
     }
@@ -703,12 +125,8 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
       if (!f) return;
       const reader = new FileReader();
       reader.onload = function(ev) {
-        try {
-          localStorage.setItem(IMG_KEY, ev.target.result);
-          caricaCopertinaSalvata();
-        } catch (err) {
-          alert('Immagine troppo pesante per la memoria locale, scegline una più leggera.');
-        }
+        try { localStorage.setItem(IMG_KEY, ev.target.result); caricaCopertinaSalvata(); }
+        catch (err) { alert('Immagine troppo pesante per la memoria locale.'); }
       };
       reader.readAsDataURL(f);
     });
@@ -723,7 +141,6 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
         messaggioErrorePin.textContent = 'PIN errato. Riprova.';
       }
     }
-
     tastoEntra.addEventListener('click', verificaLogin);
     campoPin.addEventListener('keydown', function(e) { if (e.key === 'Enter') verificaLogin(); });
 
@@ -735,14 +152,8 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
     document.getElementById('tastoSalvaPin').addEventListener('click', function() {
       const vecchio = document.getElementById('pinVecchio').value;
       const nuovo = document.getElementById('pinNuovo').value;
-      if (vecchio !== localStorage.getItem(PIN_KEY)) {
-        alert('Il PIN attuale non è corretto.');
-        return;
-      }
-      if (!/^\d{6}$/.test(nuovo)) {
-        alert('Il nuovo PIN deve essere composto esattamente da 6 cifre numeriche.');
-        return;
-      }
+      if (vecchio !== localStorage.getItem(PIN_KEY)) { alert('Il PIN attuale non è corretto.'); return; }
+      if (!/^\d{6}$/.test(nuovo)) { alert('Il nuovo PIN deve essere di 6 cifre numeriche.'); return; }
       localStorage.setItem(PIN_KEY, nuovo);
       alert('PIN aggiornato con successo!');
       document.getElementById('pinVecchio').value = '';
@@ -755,7 +166,7 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
       schermataLogin.style.display = 'flex';
     });
 
-    // --- 2. VARIABILI DI STATO SUITE ---
+    // 2. STATO SUITE
     const riproduttore = document.getElementById('riproduttore');
     const messaggioMedia = document.getElementById('messaggioMedia');
     const contenitoreYt = document.getElementById('contenitoreYt');
@@ -763,691 +174,143 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
     const linkEsternoYt = document.getElementById('linkEsternoYt');
     const scatolaSpartito = document.getElementById('scatolaSpartito');
 
-    let modalitaMedia = 'none'; // 'local' | 'youtube'
+    let modalitaMedia = 'none';
     let ytPlayer = null;
     let ytPronto = false;
     let ytVideoIdInAttesa = null;
     let urlMediaCorrente = null;
-    let urlPdfCorrente = null;
     let chiaveMediaAttiva = '';
     let chiavePdfAttiva = '';
-
     let inizioLoop = null;
     let fineLoop = null;
     let loopAttivo = false;
-
     let documentoPdf = null;
     let scalaPdf = 1.25;
-    let isIframePdf = false;
-
-    // Registrazione & Sync Scroll
     let registrandoScroll = false;
     let syncScrollAttivo = false;
-    let tracciaScrollCorrente = []; // [{t: sec, y: ratio}]
+    let tracciaScrollCorrente = [];
     let ultimoCampionamento = 0;
 
-    // Libreria
     let libreriaAudioLocali = [];
     let libreriaPdfLocali = [];
     let libreriaCloud = JSON.parse(localStorage.getItem(CLOUD_KEY) || '[]');
 
-    // --- 3. DIVISORE TRASCINABILE (MOUSE + TOUCH IPAD) ---
-    const divisore = document.getElementById('divisoreCentrale');
-    const pannelloSinistro = document.getElementById('pannelloSinistro');
-    const areaLavoro = document.getElementById('areaLavoro');
-    let trascinando = false;
+    // 3. MOTORE PITCH SHIFTING (SEMITONI + CENTESIMI + 432Hz/440Hz)
+    let audioCtx = null;
+    let mediaNode = null;
+    let pitchEngine = null;
+    let pitchSemitoni = 0;
+    let pitchCentesimi = 0;
 
-    function avviaResize(e) {
-      trascinando = true;
-      divisore.classList.add('attivo');
-    }
-    function muoviResize(clientX) {
-      if (!trascinando) return;
-      const rect = areaLavoro.getBoundingClientRect();
-      const sidebarW = document.getElementById('sidebarLibreria').classList.contains('nascosta') ? 0 : document.getElementById('sidebarLibreria').offsetWidth;
-      const relX = clientX - rect.left - sidebarW;
-      const availW = rect.width - sidebarW;
-      const perc = (relX / availW) * 100;
-      if (perc > 20 && perc < 80) pannelloSinistro.style.width = perc + '%';
-    }
-    function stopResize() {
-      trascinando = false;
-      divisore.classList.remove('attivo');
-    }
+    function initPitchEngine() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      mediaNode = audioCtx.createMediaElementSource(riproduttore);
 
-    divisore.addEventListener('mousedown', avviaResize);
-    document.addEventListener('mousemove', function(e) { muoviResize(e.clientX); });
-    document.addEventListener('mouseup', stopResize);
+      const dryG = audioCtx.createGain();
+      const wetG = audioCtx.createGain();
+      dryG.gain.value = 1;
+      wetG.gain.value = 0;
 
-    divisore.addEventListener('touchstart', avviaResize, { passive: true });
-    document.addEventListener('touchmove', function(e) { if (trascinando && e.touches[0]) muoviResize(e.touches[0].clientX); }, { passive: true });
-    document.addEventListener('touchend', stopResize);
-
-    // --- 4. YOUTUBE API ---
-    window.onYouTubeIframeAPIReady = function() {
-      ytPronto = true;
-      if (ytVideoIdInAttesa) {
-        avviaPlayerYouTube(ytVideoIdInAttesa);
-        ytVideoIdInAttesa = null;
-      }
-    };
-
-    function estraiIdYouTube(url) {
-      const reg = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
-      const match = url.match(reg);
-      return match ? match[1] : null;
-    }
-
-    function normalizzaUrlAruba(url, isPdf) {
-      let pulito = url.trim();
-      if ((pulito.includes('jazzmagic.it') || pulito.includes('arubadrive')) && pulito.includes('/s/')) {
-        if (!isPdf && !pulito.endsWith('/download')) {
-          pulito = pulito.replace(/\/+$/, '') + '/download';
-        }
-      }
-      return pulito;
-    }
-
-    function avviaPlayerYouTube(videoId) {
-      fermaMediaCorrente();
-      modalitaMedia = 'youtube';
-      chiaveMediaAttiva = 'yt_' + videoId;
-      document.getElementById('titoloMediaAttivo').textContent = '▶ YouTube: ' + videoId;
-      messaggioMedia.style.display = 'none';
-      riproduttore.style.display = 'none';
-      avvisoYt.style.display = 'none';
-      contenitoreYt.style.display = 'block';
-      linkEsternoYt.href = 'https://www.youtube.com/watch?v=' + videoId;
-
-      if (!ytPronto || typeof YT === 'undefined' || !YT.Player) {
-        ytVideoIdInAttesa = videoId;
-        return;
+      const bufLen = audioCtx.sampleRate * 2;
+      const sawBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+      const winBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+      const sD = sawBuf.getChannelData(0);
+      const wD = winBuf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        const p = i / bufLen;
+        sD[i] = p;
+        wD[i] = Math.sin(Math.PI * p);
       }
 
-      if (ytPlayer) {
-        try { ytPlayer.destroy(); } catch (e) {}
-      }
+      const GRAIN = 0.085;
+      const d1 = audioCtx.createDelay(1.0);
+      const d2 = audioCtx.createDelay(1.0);
+      const g1 = audioCtx.createGain();
+      const g2 = audioCtx.createGain();
+      g1.gain.value = 0;
+      g2.gain.value = 0;
 
-      contenitoreYt.innerHTML = '<div id="playerYtTarget" style="width:100%; height:100%;"></div>';
-      const playerVars = { playsinline: 1, rel: 0, modestbranding: 1 };
-      if (window.location.protocol.startsWith('http')) {
-        playerVars.origin = window.location.origin;
-      }
+      const lfo1 = audioCtx.createBufferSource();
+      const lfo2 = audioCtx.createBufferSource();
+      lfo1.buffer = sawBuf; lfo2.buffer = sawBuf;
+      lfo1.loop = true; lfo2.loop = true;
 
-      ytPlayer = new YT.Player('playerYtTarget', {
-        videoId: videoId,
-        playerVars: playerVars,
-        events: {
-          onReady: function(ev) {
-            const iframe = ev.target.getIframe();
-            if (iframe) iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-            applicaVelocita();
-          },
-          onError: function() {
-            avvisoYt.style.display = 'flex';
-          }
-        }
-      });
+      const depth1 = audioCtx.createGain();
+      const depth2 = audioCtx.createGain();
+      depth1.gain.value = GRAIN;
+      depth2.gain.value = GRAIN;
+
+      lfo1.connect(depth1); depth1.connect(d1.delayTime);
+      lfo2.connect(depth2); depth2.connect(d2.delayTime);
+
+      const wLfo1 = audioCtx.createBufferSource();
+      const wLfo2 = audioCtx.createBufferSource();
+      wLfo1.buffer = winBuf; wLfo2.buffer = winBuf;
+      wLfo1.loop = true; wLfo2.loop = true;
+
+      wLfo1.connect(g1.gain);
+      wLfo2.connect(g2.gain);
+
+      mediaNode.connect(dryG); dryG.connect(audioCtx.destination);
+      mediaNode.connect(d1); d1.connect(g1); g1.connect(wetG);
+      mediaNode.connect(d2); d2.connect(g2); g2.connect(wetG);
+      wetG.connect(audioCtx.destination);
+
+      const t0 = audioCtx.currentTime + 0.02;
+      lfo1.start(t0, 0);
+      wLfo1.start(t0, 0);
+      lfo2.start(t0, 1.0);
+      wLfo2.start(t0, 1.0);
+
+      pitchEngine = { dryG: dryG, wetG: wetG, lfo1: lfo1, lfo2: lfo2, wLfo1: wLfo1, wLfo2: wLfo2, GRAIN: GRAIN };
     }
 
-    // --- 5. GESTIONE PLAYER LOCALE / IPAD & CONTROLLI UNIFICATI ---
-    function fermaMediaCorrente() {
-      riproduttore.pause();
-      riproduttore.removeAttribute('src');
-      riproduttore.load();
-      if (ytPlayer && typeof ytPlayer.stopVideo === 'function') {
-        try { ytPlayer.stopVideo(); } catch (e) {}
-      }
-      contenitoreYt.style.display = 'none';
-      avvisoYt.style.display = 'none';
-    }
+    riproduttore.addEventListener('play', function() {
+      if (!audioCtx) initPitchEngine();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      aggiornaPitch();
+    });
 
-    function caricaMediaLocaleOUrl(sorgente, nomeVisualizzato, isFileObj) {
-      fermaMediaCorrente();
-      modalitaMedia = 'local';
-      chiaveMediaAttiva = nomeVisualizzato;
-      document.getElementById('titoloMediaAttivo').textContent = '🎵 ' + nomeVisualizzato;
-      messaggioMedia.style.display = 'none';
-      riproduttore.style.display = 'block';
+    function aggiornaPitch() {
+      const tc = pitchSemitoni * 100 + pitchCentesimi;
+      const rt = Math.pow(2, tc / 1200);
+      const hz = 440 * rt;
 
-      if (isFileObj) {
-        if (urlMediaCorrente) URL.revokeObjectURL(urlMediaCorrente);
-        urlMediaCorrente = URL.createObjectURL(sorgente);
-        riproduttore.src = urlMediaCorrente;
-      } else {
-        riproduttore.src = sorgente;
-      }
+      document.getElementById('valoreSemitoni').textContent = (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni;
+      document.getElementById('valoreCentesimi').textContent = (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1));
+      document.getElementById('riepilogoPitch').textContent =
+        (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni + ' st | ' +
+        (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1)) + ' ct (' + hz.toFixed(1) + ' Hz)';
 
-      // Necessario per Safari su iPadOS
-      riproduttore.load();
-      applicaVelocita();
-      caricaTracciaScrollSalvata();
-    }
+      const is432 = pitchSemitoni === 0 && Math.abs(pitchCentesimi - (-31.77)) < 0.2;
+      const is440 = pitchSemitoni === 0 && Math.abs(pitchCentesimi) < 0.05;
+      document.getElementById('preset432Btn').classList.toggle('btn-gold', is432);
+      document.getElementById('resetPitchBtn').classList.toggle('btn-gold', is440);
 
-    function getTempoCorrente() {
-      if (modalitaMedia === 'local') return riproduttore.currentTime || 0;
-      if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
-        return ytPlayer.getCurrentTime() || 0;
-      }
-      return 0;
-    }
+      document.getElementById('avvisoPitchYt').style.display =
+        (modalitaMedia === 'youtube' && Math.abs(tc) > 0.05) ? 'block' : 'none';
 
-    function setTempoCorrente(sec) {
-      if (modalitaMedia === 'local') riproduttore.currentTime = sec;
-      if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.seekTo === 'function') {
-        ytPlayer.seekTo(sec, true);
+      if (modalitaMedia === 'local' && !riproduttore.paused && !audioCtx) initPitchEngine();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+      if (pitchEngine) {
+        const active = Math.abs(tc) > 0.05;
+        pitchEngine.dryG.gain.setTargetAtTime(active ? 0 : 1, audioCtx.currentTime, 0.015);
+        pitchEngine.wetG.gain.setTargetAtTime(active ? 1 : 0, audioCtx.currentTime, 0.015);
+        const freq = (1 - rt) / pitchEngine.GRAIN;
+        const rate = freq * 2;
+        pitchEngine.lfo1.playbackRate.value = rate;
+        pitchEngine.lfo2.playbackRate.value = rate;
+        pitchEngine.wLfo1.playbackRate.value = Math.abs(rate);
+        pitchEngine.wLfo2.playbackRate.value = Math.abs(rate);
       }
     }
 
-    function isInRiproduzione() {
-      if (modalitaMedia === 'local') return !riproduttore.paused && !riproduttore.ended;
-      if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
-        return ytPlayer.getPlayerState() === 1;
-      }
-      return false;
-    }
-
-    function playMedia() {
-      if (modalitaMedia === 'local') riproduttore.play().catch(function(){});
-      if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
-    }
-
-    function pauseMedia() {
-      if (modalitaMedia === 'local') riproduttore.pause();
-      if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
-    }
-
-    // Velocità
-    const cursoreVel = document.getElementById('cursoreVel');
-    const valoreVel = document.getElementById('valoreVel');
-    const mantieniPitch = document.getElementById('mantieniPitch');
-    const tastiVel = document.querySelectorAll('.tasto-vel');
-
-    function applicaVelocita() {
-      const vel = parseFloat(cursoreVel.value);
-      valoreVel.textContent = Math.round(vel * 100) + '%';
-
-      tastiVel.forEach(function(b) {
-        b.classList.toggle('attivo', Math.abs(parseFloat(b.dataset.vel) - vel) < 0.005);
-      });
-
-      if (modalitaMedia === 'local') {
-        const safeRate = Math.max(0.0625, vel);
-        try { riproduttore.playbackRate = safeRate; } catch (e) {}
-        const keep = mantieniPitch.checked;
-        riproduttore.preservesPitch = keep;
-        riproduttore.mozPreservesPitch = keep;
-        riproduttore.webkitPreservesPitch = keep;
-      } else if (modalitaMedia === 'youtube' && ytPlayer && typeof ytPlayer.setPlaybackRate === 'function') {
-        const rates = ytPlayer.getAvailablePlaybackRates ? ytPlayer.getAvailablePlaybackRates() : [0.25, 0.5, 0.75, 1];
-        let closest = rates[0];
-        rates.forEach(function(r) { if (Math.abs(r - vel) < Math.abs(closest - vel)) closest = r; });
-        ytPlayer.setPlaybackRate(closest);
-      }
-    }
-
-    cursoreVel.addEventListener('input', applicaVelocita);
-    mantieniPitch.addEventListener('change', applicaVelocita);
-    tastiVel.forEach(function(b) {
-      b.addEventListener('click', function() {
-        cursoreVel.value = b.dataset.vel;
-        applicaVelocita();
-      });
-    });
-
-    document.getElementById('tastoInizio').addEventListener('click', function() {
-      setTempoCorrente(0);
-      scatolaSpartito.scrollTop = 0;
-    });
-
-    document.getElementById('tastoPlayPausa').addEventListener('click', function() {
-      isInRiproduzione() ? pauseMedia() : playMedia();
-    });
-
-    // Loop A-B
-    function formattaTempo(sec) {
-      if (sec === null || isNaN(sec)) return '--:--';
-      const m = Math.floor(sec / 60);
-      const s = Math.floor(sec % 60);
-      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-    }
-
-    document.getElementById('tastoFissaA').addEventListener('click', function() {
-      if (modalitaMedia === 'none') return;
-      inizioLoop = getTempoCorrente();
-      document.getElementById('testoA').textContent = formattaTempo(inizioLoop);
-    });
-
-    document.getElementById('tastoFissaB').addEventListener('click', function() {
-      if (modalitaMedia === 'none') return;
-      fineLoop = getTempoCorrente();
-      document.getElementById('testoB').textContent = formattaTempo(fineLoop);
-      if (inizioLoop !== null && fineLoop > inizioLoop) {
-        loopAttivo = true;
-        aggiornaTastoLoop();
-      }
-    });
-
-    document.getElementById('tastoLoop').addEventListener('click', function() {
-      if (inizioLoop === null || fineLoop === null || fineLoop <= inizioLoop) return;
-      loopAttivo = !loopAttivo;
-      aggiornaTastoLoop();
-    });
-
-    document.getElementById('tastoResetLoop').addEventListener('click', function() {
-      inizioLoop = null;
-      fineLoop = null;
-      loopAttivo = false;
-      document.getElementById('testoA').textContent = '--:--';
-      document.getElementById('testoB').textContent = '--:--';
-      aggiornaTastoLoop();
-    });
-
-    function aggiornaTastoLoop() {
-      const btn = document.getElementById('tastoLoop');
-      btn.textContent = loopAttivo ? 'Loop: ON' : 'Loop: OFF';
-      btn.classList.toggle('btn-green', loopAttivo);
-    }
-
-    // --- 6. CARICAMENTO PDF (LOCALE + GITHUB + FALLBACK) ---
-    async function disegnaPdfCanvas() {
-      if (!documentoPdf) return;
-      isIframePdf = false;
-      scatolaSpartito.innerHTML = '';
-      for (let i = 1; i <= documentoPdf.numPages; i++) {
-        const page = await documentoPdf.getPage(i);
-        const viewport = page.getViewport({ scale: scalaPdf });
-        const canvas = document.createElement('canvas');
-        canvas.className = 'foglio-pdf';
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-        scatolaSpartito.appendChild(canvas);
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
-      }
-      document.getElementById('testoZoom').textContent = Math.round((scalaPdf / 1.25) * 100) + '%';
-    }
-
-    async function caricaPdfDaFile(file) {
-      chiavePdfAttiva = file.name;
-      document.getElementById('titoloPdfAttivo').textContent = '🎼 ' + file.name;
-      const buf = await file.arrayBuffer();
-      documentoPdf = await pdfjsLib.getDocument({ data: buf }).promise;
-      await disegnaPdfCanvas();
-      caricaTracciaScrollSalvata();
-    }
-
-    async function caricaPdfDaUrl(rawUrl) {
-      const url = normalizzaUrlAruba(rawUrl, true);
-      const nomeEstratto = decodeURIComponent(url.split('/').pop().split('?')[0] || 'Spartito_Cloud.pdf');
-      chiavePdfAttiva = nomeEstratto;
-      document.getElementById('titoloPdfAttivo').textContent = '🎼 ' + nomeEstratto;
-
-      try {
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const buf = await resp.arrayBuffer();
-        documentoPdf = await pdfjsLib.getDocument({ data: buf }).promise;
-        await disegnaPdfCanvas();
-      } catch (err) {
-        // Fallback iframe se bloccato da CORS
-        documentoPdf = null;
-        isIframePdf = true;
-        scatolaSpartito.innerHTML = `<iframe class="iframe-pdf" src="${url}"></iframe>`;
-      }
-      caricaTracciaScrollSalvata();
-    }
-
-    document.getElementById('zoomPiu').addEventListener('click', async function() {
-      if (!documentoPdf) return;
-      scalaPdf += 0.2;
-      await disegnaPdfCanvas();
-    });
-
-    document.getElementById('zoomMeno').addEventListener('click', async function() {
-      if (!documentoPdf || scalaPdf <= 0.5) return;
-      scalaPdf -= 0.2;
-      await disegnaPdfCanvas();
-    });
-
-    document.getElementById('tastoPdfCima').addEventListener('click', function() {
-      scatolaSpartito.scrollTop = 0;
-    });
-
-    // --- 7. REGISTRAZIONE E SINCRONIZZAZIONE SCROLL MANUALE ---
-    function getChiaveCoppia() {
-      if (!chiavePdfAttiva) return null;
-      return (chiaveMediaAttiva || 'solo_pdf') + '||' + chiavePdfAttiva;
-    }
-
-    function caricaTracciaScrollSalvata() {
-      const key = getChiaveCoppia();
-      const tutte = JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}');
-      const label = document.getElementById('statoScrollLabel');
-      const btnSync = document.getElementById('tastoSyncAuto');
-
-      if (key && tutte[key] && tutte[key].length > 1) {
-        tracciaScrollCorrente = tutte[key];
-        syncScrollAttivo = true;
-        btnSync.textContent = '▶ Sync Auto: ON';
-        btnSync.classList.add('btn-green');
-        label.textContent = `Traccia pronta (${tracciaScrollCorrente.length} punti)`;
-      } else {
-        tracciaScrollCorrente = [];
-        syncScrollAttivo = false;
-        btnSync.textContent = '▶ Sync Auto: OFF';
-        btnSync.classList.remove('btn-green');
-        label.textContent = 'Nessuna traccia';
-      }
-    }
-
-    document.getElementById('tastoRegistraScroll').addEventListener('click', function() {
-      const btn = this;
-      if (!chiavePdfAttiva) {
-        alert('Carica prima un PDF a destra per registrare lo scorrimento.');
-        return;
-      }
-      if (!registrandoScroll) {
-        registrandoScroll = true;
-        syncScrollAttivo = false;
-        tracciaScrollCorrente = [];
-        btn.textContent = '⏹ Stop & Salva';
-        btn.classList.add('btn-red');
-        document.getElementById('statoScrollLabel').textContent = 'Registrazione in corso... scorri il PDF!';
-        if (modalitaMedia !== 'none' && !isInRiproduzione()) playMedia();
-      } else {
-        registrandoScroll = false;
-        btn.textContent = '⏺ Registra il mio scroll';
-        btn.classList.remove('btn-red');
-
-        const key = getChiaveCoppia();
-        if (key && tracciaScrollCorrente.length > 1) {
-          const tutte = JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}');
-          tutte[key] = tracciaScrollCorrente;
-          localStorage.setItem(SCROLL_KEY, JSON.stringify(tutte));
-          caricaTracciaScrollSalvata();
-        } else {
-          document.getElementById('statoScrollLabel').textContent = 'Registrazione troppo breve';
-        }
-      }
-    });
-
-    document.getElementById('tastoSyncAuto').addEventListener('click', function() {
-      if (tracciaScrollCorrente.length < 2) {
-        alert('Registra prima una traccia di scorrimento manuale.');
-        return;
-      }
-      syncScrollAttivo = !syncScrollAttivo;
-      this.textContent = syncScrollAttivo ? '▶ Sync Auto: ON' : '▶ Sync Auto: OFF';
-      this.classList.toggle('btn-green', syncScrollAttivo);
-    });
-
-    document.getElementById('tastoCancellaScroll').addEventListener('click', function() {
-      const key = getChiaveCoppia();
-      if (!key) return;
-      const tutte = JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}');
-      delete tutte[key];
-      localStorage.setItem(SCROLL_KEY, JSON.stringify(tutte));
-      caricaTracciaScrollSalvata();
-    });
-
-    // Loop principale (Loop A-B + Registrazione/Riproduzione Scroll)
-    function tickPrincipale(now) {
-      const t = getTempoCorrente();
-
-      // Controllo Loop A-B
-      if (loopAttivo && inizioLoop !== null && fineLoop !== null && isInRiproduzione()) {
-        if (t >= fineLoop) setTempoCorrente(inizioLoop);
-      }
-
-      const maxScroll = scatolaSpartito.scrollHeight - scatolaSpartito.clientHeight;
-
-      if (registrandoScroll && isInRiproduzione() && maxScroll > 0) {
-        if (now - ultimoCampionamento > 150) {
-          tracciaScrollCorrente.push({ t: t, y: scatolaSpartito.scrollTop / maxScroll });
-          ultimoCampionamento = now;
-        }
-      } else if (syncScrollAttivo && !registrandoScroll && isInRiproduzione() && tracciaScrollCorrente.length > 1 && maxScroll > 0) {
-        // Interpolazione lineare tra i punti registrati
-        let p1 = tracciaScrollCorrente[0];
-        let p2 = tracciaScrollCorrente[tracciaScrollCorrente.length - 1];
-        for (let i = 0; i < tracciaScrollCorrente.length - 1; i++) {
-          if (t >= tracciaScrollCorrente[i].t && t <= tracciaScrollCorrente[i + 1].t) {
-            p1 = tracciaScrollCorrente[i];
-            p2 = tracciaScrollCorrente[i + 1];
-            break;
-          }
-        }
-        let ratio = p1.y;
-        if (p2.t > p1.t && t >= p1.t && t <= p2.t) {
-          const frac = (t - p1.t) / (p2.t - p1.t);
-          ratio = p1.y + frac * (p2.y - p1.y);
-        } else if (t > p2.t) {
-          ratio = p2.y;
-        }
-        scatolaSpartito.scrollTop = ratio * maxScroll;
-      }
-
-      requestAnimationFrame(tickPrincipale);
-    }
-    requestAnimationFrame(tickPrincipale);
-
-    // --- 8. EVENTI CARICAMENTO FILE SINGOLI, CARTELLE, CLOUD & BACKUP ---
-    document.getElementById('scegliMediaSingolo').addEventListener('change', function(e) {
-      const f = e.target.files.item(0);
-      if (!f) return;
-      caricaMediaLocaleOUrl(f, f.name, true);
-      e.target.value = '';
-    });
-
-    document.getElementById('scegliPdfSingolo').addEventListener('change', function(e) {
-      const f = e.target.files.item(0);
-      if (!f) return;
-      caricaPdfDaFile(f);
-      e.target.value = '';
-    });
-
-    document.getElementById('chiudiMediaBtn').addEventListener('click', function() {
-      fermaMediaCorrente();
-      modalitaMedia = 'none';
-      chiaveMediaAttiva = '';
-      document.getElementById('titoloMediaAttivo').textContent = '🎵 Audio / Video';
-      messaggioMedia.style.display = 'block';
-    });
-
-    document.getElementById('chiudiPdfBtn').addEventListener('click', function() {
-      documentoPdf = null;
-      chiavePdfAttiva = '';
-      document.getElementById('titoloPdfAttivo').textContent = '🎼 Partitura (PDF)';
-      scatolaSpartito.innerHTML = '<p class="testo-attesa">Nessuna partitura caricata.</p>';
-      caricaTracciaScrollSalvata();
-    });
-
-    // Barra Cloud
-    document.getElementById('caricaAudioYtBtn').addEventListener('click', function() {
-      const val = document.getElementById('urlAudioYt').value.trim();
-      if (!val) return;
-      const ytId = estraiIdYouTube(val);
-      if (ytId) {
-        avviaPlayerYouTube(ytId);
-      } else {
-        const cleanUrl = normalizzaUrlAruba(val, false);
-        const nome = decodeURIComponent(cleanUrl.split('/').pop().split('?')[0] || 'Audio_Cloud');
-        caricaMediaLocaleOUrl(cleanUrl, nome, false);
-      }
-    });
-
-    document.getElementById('caricaPdfCloudBtn').addEventListener('click', function() {
-      const val = document.getElementById('urlPdfCloud').value.trim();
-      if (!val) return;
-      caricaPdfDaUrl(val);
-    });
-
-    document.getElementById('salvaInCloudBtn').addEventListener('click', function() {
-      const audioVal = document.getElementById('urlAudioYt').value.trim();
-      const pdfVal = document.getElementById('urlPdfCloud').value.trim();
-      if (!audioVal && !pdfVal) {
-        alert('Inserisci almeno un link Audio/YouTube o un link PDF nella barra superiore prima di salvare.');
-        return;
-      }
-      const titolo = prompt('Inserisci un titolo per questo brano nella Libreria Cloud:', chiavePdfAttiva || chiaveMediaAttiva || 'Nuovo Brano');
-      if (!titolo) return;
-      libreriaCloud.push({ titolo: titolo, audioUrl: audioVal, pdfUrl: pdfVal });
-      localStorage.setItem(CLOUD_KEY, JSON.stringify(libreriaCloud));
-      aggiornaInterfacciaLibreria();
-    });
-
-    // Libreria Laterale
-    document.getElementById('tastoToggleLib').addEventListener('click', function() {
-      document.getElementById('sidebarLibreria').classList.toggle('nascosta');
-    });
-
-    function aggiungiFileAllaLibreria(fileList) {
-      for (let i = 0; i < fileList.length; i++) {
-        const f = fileList.item(i);
-        const low = f.name.toLowerCase();
-        if (low.endsWith('.pdf')) {
-          if (!libreriaPdfLocali.some(x => x.name === f.name)) libreriaPdfLocali.push(f);
-        } else if (/\.(mp3|wav|m4a|aac|ogg|mp4|mov|webm)$/.test(low)) {
-          if (!libreriaAudioLocali.some(x => x.name === f.name)) libreriaAudioLocali.push(f);
-        }
-      }
-      libreriaAudioLocali.sort((a, b) => a.name.localeCompare(b.name));
-      libreriaPdfLocali.sort((a, b) => a.name.localeCompare(b.name));
-      aggiornaInterfacciaLibreria();
-    }
-
-    document.getElementById('scegliCartella').addEventListener('change', function(e) {
-      aggiungiFileAllaLibreria(e.target.files);
-      e.target.value = '';
-    });
-
-    document.getElementById('scegliFileMultipli').addEventListener('change', function(e) {
-      aggiungiFileAllaLibreria(e.target.files);
-      e.target.value = '';
-    });
-
-    document.getElementById('tastoAzzeraLib').addEventListener('click', function() {
-      libreriaAudioLocali = [];
-      libreriaPdfLocali = [];
-      aggiornaInterfacciaLibreria();
-      document.getElementById('chiudiMediaBtn').click();
-      document.getElementById('chiudiPdfBtn').click();
-    });
-
-    function nomeBase(filename) {
-      return filename.replace(/\.[^/.]+$/, '').toLowerCase();
-    }
-
-    function aggiornaInterfacciaLibreria() {
-      const listaCloud = document.getElementById('listaCloud');
-      const listaAudio = document.getElementById('listaAudio');
-      const listaPdf = document.getElementById('listaPdf');
-
-      document.getElementById('contaCloud').textContent = libreriaCloud.length;
-      document.getElementById('contaAudio').textContent = libreriaAudioLocali.length;
-      document.getElementById('contaPdf').textContent = libreriaPdfLocali.length;
-
-      listaCloud.innerHTML = '';
-      libreriaCloud.forEach(function(item, idx) {
-        const div = document.createElement('div');
-        div.className = 'elemento-lib';
-        div.innerHTML = `<span class="nome-file">⭐ ${item.titolo}</span><button type="button" class="btn btn-red" style="padding:2px 5px; font-size:0.7rem;">✕</button>`;
-        div.querySelector('span').addEventListener('click', function() {
-          if (item.audioUrl) {
-            document.getElementById('urlAudioYt').value = item.audioUrl;
-            document.getElementById('caricaAudioYtBtn').click();
-          }
-          if (item.pdfUrl) {
-            document.getElementById('urlPdfCloud').value = item.pdfUrl;
-            document.getElementById('caricaPdfCloudBtn').click();
-          }
-        });
-        div.querySelector('button').addEventListener('click', function(ev) {
-          ev.stopPropagation();
-          libreriaCloud.splice(idx, 1);
-          localStorage.setItem(CLOUD_KEY, JSON.stringify(libreriaCloud));
-          aggiornaInterfacciaLibreria();
-        });
-        listaCloud.appendChild(div);
-      });
-
-      listaAudio.innerHTML = '';
-      libreriaAudioLocali.forEach(function(file) {
-        const base = nomeBase(file.name);
-        const pdfAbbinato = libreriaPdfLocali.find(p => nomeBase(p.name) === base);
-        const div = document.createElement('div');
-        div.className = 'elemento-lib';
-        div.innerHTML = `<span class="nome-file">🎵 ${file.name}</span>${pdfAbbinato ? '<span class="badge-abb">+PDF</span>' : ''}`;
-        div.addEventListener('click', function() {
-          caricaMediaLocaleOUrl(file, file.name, true);
-          if (pdfAbbinato) caricaPdfDaFile(pdfAbbinato);
-        });
-        listaAudio.appendChild(div);
-      });
-
-      listaPdf.innerHTML = '';
-      libreriaPdfLocali.forEach(function(file) {
-        const base = nomeBase(file.name);
-        const audioAbbinato = libreriaAudioLocali.find(a => nomeBase(a.name) === base);
-        const div = document.createElement('div');
-        div.className = 'elemento-lib';
-        div.innerHTML = `<span class="nome-file">📄 ${file.name}</span>${audioAbbinato ? '<span class="badge-abb">+Audio</span>' : ''}`;
-        div.addEventListener('click', function() {
-          caricaPdfDaFile(file);
-          if (audioAbbinato) caricaMediaLocaleOUrl(audioAbbinato, audioAbbinato.name, true);
-        });
-        listaPdf.appendChild(div);
-      });
-    }
-    aggiornaInterfacciaLibreria();
-
-    // Esporta / Importa Backup JSON
-    document.getElementById('esportaBackupBtn').addEventListener('click', function() {
-      const backup = {
-        cloud: libreriaCloud,
-        scrolls: JSON.parse(localStorage.getItem(SCROLL_KEY) || '{}')
-      };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'jazzmagic-suite-backup.json';
-      a.click();
-    });
-
-    document.getElementById('importaBackupInput').addEventListener('change', function(e) {
-      const f = e.target.files.item(0);
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = function(ev) {
-        try {
-          const data = JSON.parse(ev.target.result);
-          if (Array.isArray(data.cloud)) {
-            libreriaCloud = data.cloud;
-            localStorage.setItem(CLOUD_KEY, JSON.stringify(libreriaCloud));
-          }
-          if (data.scrolls && typeof data.scrolls === 'object') {
-            localStorage.setItem(SCROLL_KEY, JSON.stringify(data.scrolls));
-          }
-          aggiornaInterfacciaLibreria();
-          caricaTracciaScrollSalvata();
-          alert('Backup importato con successo!');
-        } catch (err) {
-          alert('File di backup non valido.');
-        }
-      };
-      reader.readAsText(f);
-      e.target.value = '';
-    });
-
-    // Barra spaziatrice
-    document.addEventListener('keydown', function(e) {
-      const tag = document.activeElement.tagName;
-      if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'BUTTON' && modalitaMedia !== 'none') {
-        e.preventDefault();
-        isInRiproduzione() ? pauseMedia() : playMedia();
-      }
-    });
-  </script>
-
-
-</body></html>
+    document.getElementById('cursoreSemitoni').addEventListener('input', function(e) { pitchSemitoni = parseInt(e.target.value, 10) || 0; aggiornaPitch(); });
+    document.getElementById('cursoreCentesimi').addEventListener('input', function(e) { pitchCentesimi = parseFloat(e.target.value) || 0; aggiornaPitch(); });
+    document.getElementById('semiMenoBtn').addEventListener('click', function() { pitchSemitoni = Math.max(-12, pitchSemitoni - 1); document.getElementById('cursoreSemitoni').value = pitchSemitoni; aggiornaPitch(); });
+    document.getElementById('semiPiuBtn').addEventListener('click', function() { pitchSemitoni = Math.min(12, pitchSemitoni + 1); document.getElementById('cursoreSemitoni').value = pitchSemitoni; aggiornaPitch(); });
+    document.getElementById('centMenoBtn').addEventListener('click', function() { pitchCentesimi = Math.max(-100, Number((pitchCentesimi - 1).toFixed(1))); document.getElementById('cursoreCentesimi').value = pitchCentesimi; aggiornaPitch(); });
