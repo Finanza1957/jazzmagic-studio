@@ -2,8 +2,8 @@
 <html lang="it"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Jazzmagic Guitar Studio Suite 1.1</title>
-  <script type="text/javascript" id="www-widgetapi-script" src="https://www.youtube.com/s/player/4478f82b/www-widgetapi.vflset/www-widgetapi.js" async="">
+  <title>Jazzmagic Guitar Studio Suite 1.2</title>
+  <script type="text/javascript" id="www-widgetapi-script" src="https://www.youtube.com/s/player/05692067/www-widgetapi.vflset/www-widgetapi.js" async=""></script><script type="text/javascript" id="www-widgetapi-script" src="https://www.youtube.com/s/player/4478f82b/www-widgetapi.vflset/www-widgetapi.js" async="">
 let dbL=null,pS=0,pC=0,aC=null,mN=null,pN=null;
 const req=indexedDB.open('JazzmagicLocalDB',1);
 req.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains('f'))d.createObjectStore('f',{keyPath:'id'});if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{keyPath:'k'});};
@@ -12,8 +12,97 @@ const origAdd=aggiungiFileAllaLibreria;aggiungiFileAllaLibreria=function(fl){ori
 const origM=caricaMediaLocaleOUrl;caricaMediaLocaleOUrl=function(s,n,isF){origM(s,n,isF);if(dbL&&isF)dbL.transaction('s','readwrite').objectStore('s').put({k:'m',n:n,b:s});};
 const origP=caricaPdfDaFile;caricaPdfDaFile=async function(f){await origP(f);if(dbL)dbL.transaction('s','readwrite').objectStore('s').put({k:'p',n:f.name,b:f});};
 document.getElementById('tastoAzzeraLib').addEventListener('click',()=>{if(dbL){const tx=dbL.transaction(['f','s'],'readwrite');tx.objectStore('f').clear();tx.objectStore('s').clear();}});
-function initP(){if(aC)return;const AC=window.AudioContext||window.webkitAudioContext;aC=new AC();mN=aC.createMediaElementSource(riproduttore);pN=aC.createScriptProcessor(2048,2,2);const G=2048,R=G*4,rL=new Float32Array(R),rR=new Float32Array(R),w=new Float32Array(G);for(let i=0;i<G;i++)w[i]=.5*(1-Math.cos(2*Math.PI*i/(G-1)));let wp=0,ph=0;pN.onaudioprocess=e=>{const iL=e.inputBuffer.getChannelData(0),iR=e.inputBuffer.numberOfChannels>1?e.inputBuffer.getChannelData(1):iL,oL=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1),rt=Math.pow(2,(pS*100+pC)/1200);if(Math.abs(rt-1)<1e-4){for(let i=0;i<iL.length;i++){rL[wp]=iL[i];rR[wp]=iR[i];wp=(wp+1)%R;oL[i]=iL[i];oR[i]=iR[i];}return;}const st=(1-rt)/G;for(let i=0;i<iL.length;i++){rL[wp]=iL[i];rR[wp]=iR[i];const p1=ph,p2=(ph+.5)%1,d1=p1*G,d2=p2*G,w1=w[Math.floor(p1*(G-1))],w2=w[Math.floor(p2*(G-1))];let x1=(wp-d1+R)%R,a1=Math.floor(x1),b1=(a1+1)%R,f1=x1-a1,x2=(wp-d2+R)%R,a2=Math.floor(x2),b2=(a2+1)%R,f2=x2-a2;oL[i]=(rL[a1]+f1*(rL[b1]-rL[a1]))*w1+(rL[a2]+f2*(rL[b2]-rL[a2]))*w2;oR[i]=(rR[a1]+f1*(rR[b1]-rR[a1]))*w1+(rR[a2]+f2*(rR[b2]-rR[a2]))*w2;wp=(wp+1)%R;ph=(ph+st)%1;if(ph<0)ph+=1;}};mN.connect(pN);pN.connect(aC.destination);}
-function upP(){const tc=pS*100+pC,hz=440*Math.pow(2,tc/1200);document.getElementById('valoreSemitoni').textContent=(pS>0?'+':'')+pS;document.getElementById('valoreCentesimi').textContent=(pC>0?'+':'')+Number(pC.toFixed(1));document.getElementById('riepilogoPitch').textContent=(pS>0?'+':'')+pS+' st | '+(pC>0?'+':'')+Number(pC.toFixed(1))+' ct ('+hz.toFixed(1)+' Hz)';if(Math.abs(tc)>.01&&modalitaMedia==='local'){initP();if(aC&&aC.state==='suspended')aC.resume();}}
+
+function initP(){
+  if(aC)return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  aC=new AC();
+  mN=aC.createMediaElementSource(riproduttore);
+  const dryG=aC.createGain();
+  const wetG=aC.createGain();
+  dryG.gain.value=1;
+  wetG.gain.value=0;
+
+  const bufLen=aC.sampleRate*2;
+  const sawBuf=aC.createBuffer(1,bufLen,aC.sampleRate);
+  const winBuf=aC.createBuffer(1,bufLen,aC.sampleRate);
+  const sD=sawBuf.getChannelData(0);
+  const wD=winBuf.getChannelData(0);
+  for(let i=0;i<bufLen;i++){
+    const p=i/bufLen;
+    sD[i]=p;
+    wD[i]=Math.sin(Math.PI*p);
+  }
+
+  const GRAIN=0.085;
+  const d1=aC.createDelay(1.0);
+  const d2=aC.createDelay(1.0);
+  const g1=aC.createGain();
+  const g2=aC.createGain();
+  g1.gain.value=0;
+  g2.gain.value=0;
+
+  const lfo1=aC.createBufferSource();
+  const lfo2=aC.createBufferSource();
+  lfo1.buffer=sawBuf; lfo2.buffer=sawBuf;
+  lfo1.loop=true; lfo2.loop=true;
+
+  const depth1=aC.createGain();
+  const depth2=aC.createGain();
+  depth1.gain.value=GRAIN;
+  depth2.gain.value=GRAIN;
+
+  lfo1.connect(depth1); depth1.connect(d1.delayTime);
+  lfo2.connect(depth2); depth2.connect(d2.delayTime);
+
+  const wLfo1=aC.createBufferSource();
+  const wLfo2=aC.createBufferSource();
+  wLfo1.buffer=winBuf; wLfo2.buffer=winBuf;
+  wLfo1.loop=true; wLfo2.loop=true;
+
+  wLfo1.connect(g1.gain);
+  wLfo2.connect(g2.gain);
+
+  mN.connect(dryG); dryG.connect(aC.destination);
+  mN.connect(d1); d1.connect(g1); g1.connect(wetG);
+  mN.connect(d2); d2.connect(g2); g2.connect(wetG);
+  wetG.connect(aC.destination);
+
+  const t0=aC.currentTime+0.02;
+  lfo1.start(t0,0);
+  wLfo1.start(t0,0);
+  lfo2.start(t0,1.0);
+  wLfo2.start(t0,1.0);
+
+  pN={dryG,wetG,lfo1,lfo2,wLfo1,wLfo2,GRAIN};
+}
+riproduttore.addEventListener('play',()=>{
+  if(!aC)initP();
+  if(aC&&aC.state==='suspended')aC.resume();
+  upP();
+});
+function upP(){
+  const tc=pS*100+pC;
+  const rt=Math.pow(2,tc/1200);
+  const hz=440*rt;
+  document.getElementById('valoreSemitoni').textContent=(pS>0?'+':'')+pS;
+  document.getElementById('valoreCentesimi').textContent=(pC>0?'+':'')+Number(pC.toFixed(1));
+  document.getElementById('riepilogoPitch').textContent=(pS>0?'+':'')+pS+' st | '+(pC>0?'+':'')+Number(pC.toFixed(1))+' ct ('+hz.toFixed(1)+' Hz)';
+  if(modalitaMedia==='local'&&!riproduttore.paused&&!aC)initP();
+  if(aC&&aC.state==='suspended')aC.resume();
+  if(pN){
+    const active=Math.abs(tc)>0.05;
+    pN.dryG.gain.setTargetAtTime(active?0:1,aC.currentTime,0.015);
+    pN.wetG.gain.setTargetAtTime(active?1:0,aC.currentTime,0.015);
+    const freq=(1-rt)/pN.GRAIN;
+    const rate=freq*2;
+    pN.lfo1.playbackRate.value=rate;
+    pN.lfo2.playbackRate.value=rate;
+    pN.wLfo1.playbackRate.value=Math.abs(rate);
+    pN.wLfo2.playbackRate.value=Math.abs(rate);
+  }
+}
 document.getElementById('cursoreSemitoni').oninput=e=>{pS=+e.target.value;upP();};
 document.getElementById('cursoreCentesimi').oninput=e=>{pC=+e.target.value;upP();};
 document.getElementById('semiMenoBtn').onclick=()=>{pS=Math.max(-12,pS-1);document.getElementById('cursoreSemitoni').value=pS;upP();};
@@ -492,7 +581,7 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
       <!-- PANNELLO SINISTRO: PLAYER -->
       <section class="pannello lato-sinistro" id="pannelloSinistro">
         <div class="intestazione">
-          <h2 id="titoloMediaAttivo">🎵 Audio / Video</h2>
+          <h2 id="titoloMediaAttivo">🎵 Disney Peaceful Guitar - Chim Chim Cher-ee (Disney Guitar The Molly Miller Sessions).mp4</h2>
           <div style="display: flex; gap: 6px; align-items: center;">
             <label for="scegliMediaSingolo" class="btn btn-primary">📂 Apri Audio/Video</label>
             <input type="file" id="scegliMediaSingolo" accept=".mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/mpeg,audio/mp3,audio/wav,audio/x-m4a,audio/*,video/*" style="display:none;">
@@ -501,13 +590,13 @@ document.getElementById('resetPitchBtn').onclick=()=>{pS=0;pC=0;document.getElem
         </div>
 
         <div class="area-player" id="areaPlayer">
-          <p class="testo-attesa" id="messaggioMedia">Nessun file caricato.<br>Scegli un MP3/Video dal dispositivo o carica un link YouTube.</p>
-          <video id="riproduttore" controls="" playsinline="" webkit-playsinline="" preload="metadata" style="display: none;"></video>
-          <div id="contenitoreYt" style="display: none;"></div>
-          <div id="avvisoYt" class="avviso-yt">
+          <p class="testo-attesa" id="messaggioMedia" style="display: none;">Nessun file caricato.<br>Scegli un MP3/Video dal dispositivo o carica un link YouTube.</p>
+          <video id="riproduttore" controls="" playsinline="" webkit-playsinline="" preload="metadata" style="display: block;" src="blob:https://finanza1957.github.io/eb673128-f895-41de-a93e-6679d10e49ce"></video>
+          <div id="contenitoreYt" style="display: none;"><iframe id="playerYtTarget" style="width:100%; height:100%;" frameborder="0" allowfullscreen="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" title="YouTube video player" width="640" height="360" src="https://www.youtube.com/embed/M4Gmta0wCKk?playsinline=1&amp;rel=0&amp;modestbranding=1&amp;origin=https%3A%2F%2Ffinanza1957.github.io&amp;enablejsapi=1&amp;widgetid=1&amp;forigin=https%3A%2F%2Ffinanza1957.github.io%2Fjazzmagic-studio%2F&amp;aoriginsup=1&amp;vf=6"></iframe></div>
+          <div id="avvisoYt" class="avviso-yt" style="display: none;">
             <p style="color:#fca5a5; font-weight:600;">Video YouTube non riproducibile qui (Errore 150/153)</p>
             <p style="font-size:0.8rem; color:var(--text-muted);">L'autore ha bloccato l'incorporamento esterno oppure la pagina non è su HTTPS.</p>
-            <a id="linkEsternoYt" href="#" target="_blank" class="btn btn-gold">↗ Apri video su YouTube</a>
+            <a id="linkEsternoYt" href="https://www.youtube.com/watch?v=M4Gmta0wCKk" target="_blank" class="btn btn-gold">↗ Apri video su YouTube</a>
           </div>
         </div>
 
