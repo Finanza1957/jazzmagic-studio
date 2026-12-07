@@ -2,6 +2,8 @@
   document.title = 'Jazzmagic Guitar Studio Suite 1.2';
   const titoloLogin = document.querySelector('.box-login h1');
   if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.2';
+  const badgeTop = document.querySelector('.brand-badge');
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.2';
 
   const styleEl = document.createElement('style');
   styleEl.textContent = [
@@ -10,19 +12,18 @@
   ].join('');
   document.head.appendChild(styleEl);
 
-  const scatolaControlli = document.querySelector('.scatola-controlli');
+  const controlsBox = document.querySelector('.controls-box');
   const boxPitch = document.createElement('div');
   boxPitch.className = 'box-pitch';
 
   const rigaTop = document.createElement('div');
-  rigaTop.className = 'riga-controlli';
+  rigaTop.className = 'row-flex';
   rigaTop.style.justifyContent = 'space-between';
 
   const labelTitolo = document.createElement('span');
-  labelTitolo.style.cssText = 'font-size:0.8rem;font-weight:600;color:#fbbf24';
-  labelTitolo.appendChild(document.createTextNode('Intonazione: '));
+  labelTitolo.style.cssText = 'font-size:0.8rem;font-weight:600;color:#facc15';
+  labelTitolo.appendChild(document.createTextNode('🎛️ Intonazione: '));
   const spanRiepilogo = document.createElement('span');
-  spanRiepilogo.id = 'riepilogoPitch';
   spanRiepilogo.textContent = '0 st | 0 ct (440.0 Hz)';
   labelTitolo.appendChild(spanRiepilogo);
 
@@ -31,14 +32,12 @@
 
   const btn432 = document.createElement('button');
   btn432.type = 'button';
-  btn432.className = 'btn';
-  btn432.style.cssText = 'padding:3px 7px;font-size:0.72rem';
+  btn432.className = 'btn btn-sm';
   btn432.textContent = '432 Hz';
 
   const btn440 = document.createElement('button');
   btn440.type = 'button';
-  btn440.className = 'btn btn-gold';
-  btn440.style.cssText = 'padding:3px 7px;font-size:0.72rem';
+  btn440.className = 'btn btn-sm btn-gold';
   btn440.textContent = '440 Hz';
 
   gruppoPreset.appendChild(btn432);
@@ -47,7 +46,7 @@
   rigaTop.appendChild(gruppoPreset);
 
   const rigaSemi = document.createElement('div');
-  rigaSemi.className = 'riga-controlli';
+  rigaSemi.className = 'row-flex';
   const lblSemi = document.createElement('span');
   lblSemi.style.cssText = 'font-size:0.76rem;min-width:85px';
   lblSemi.appendChild(document.createTextNode('Semitoni: '));
@@ -57,8 +56,7 @@
 
   const btnSemiMeno = document.createElement('button');
   btnSemiMeno.type = 'button';
-  btnSemiMeno.className = 'btn';
-  btnSemiMeno.style.padding = '2px 7px';
+  btnSemiMeno.className = 'btn btn-sm';
   btnSemiMeno.textContent = '-1';
 
   const sliderSemi = document.createElement('input');
@@ -71,8 +69,7 @@
 
   const btnSemiPiu = document.createElement('button');
   btnSemiPiu.type = 'button';
-  btnSemiPiu.className = 'btn';
-  btnSemiPiu.style.padding = '2px 7px';
+  btnSemiPiu.className = 'btn btn-sm';
   btnSemiPiu.textContent = '+1';
 
   rigaSemi.appendChild(lblSemi);
@@ -81,7 +78,7 @@
   rigaSemi.appendChild(btnSemiPiu);
 
   const rigaCent = document.createElement('div');
-  rigaCent.className = 'riga-controlli';
+  rigaCent.className = 'row-flex';
   const lblCent = document.createElement('span');
   lblCent.style.cssText = 'font-size:0.76rem;min-width:85px';
   lblCent.appendChild(document.createTextNode('Centesimi: '));
@@ -91,8 +88,7 @@
 
   const btnCentMeno = document.createElement('button');
   btnCentMeno.type = 'button';
-  btnCentMeno.className = 'btn';
-  btnCentMeno.style.padding = '2px 7px';
+  btnCentMeno.className = 'btn btn-sm';
   btnCentMeno.textContent = '-1';
 
   const sliderCent = document.createElement('input');
@@ -105,8 +101,7 @@
 
   const btnCentPiu = document.createElement('button');
   btnCentPiu.type = 'button';
-  btnCentPiu.className = 'btn';
-  btnCentPiu.style.padding = '2px 7px';
+  btnCentPiu.className = 'btn btn-sm';
   btnCentPiu.textContent = '+1';
 
   rigaCent.appendChild(lblCent);
@@ -123,15 +118,15 @@
   boxPitch.appendChild(rigaCent);
   boxPitch.appendChild(avvisoYtPitch);
 
-  if (scatolaControlli) scatolaControlli.appendChild(boxPitch);
+  if (controlsBox) controlsBox.appendChild(boxPitch);
 
   const sidebar = document.getElementById('sidebarLibreria');
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = 'Memoria locale attiva (PC / iPad)';
-    const primoTitolo = sidebar.querySelector('.titolo-sezione-lib');
-    if (primoTitolo) sidebar.insertBefore(badgeMem, primoTitolo);
+    badgeMem.textContent = '💾 Memoria locale attiva (PC / iPad)';
+    const listeEl = sidebar.querySelector('.liste-libreria');
+    if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
   let audioCtx = null;
   let mediaNode = null;
@@ -140,12 +135,12 @@
   let pitchCentesimi = 0;
 
   function initPitchEngine() {
-    if (audioCtx || typeof riproduttore === 'undefined') return;
+    if (audioCtx || typeof videoPlayer === 'undefined') return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
 
     audioCtx = new AC();
-    mediaNode = audioCtx.createMediaElementSource(riproduttore);
+    mediaNode = audioCtx.createMediaElementSource(videoPlayer);
 
     const dryG = audioCtx.createGain();
     const wetG = audioCtx.createGain();
@@ -217,8 +212,8 @@
     pitchEngine = { dryG, wetG, lfo1, lfo2, wLfo1, wLfo2, GRAIN };
   }
 
-  if (typeof riproduttore !== 'undefined') {
-    riproduttore.addEventListener('play', function() {
+  if (typeof videoPlayer !== 'undefined') {
+    videoPlayer.addEventListener('play', function() {
       if (!audioCtx) initPitchEngine();
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
       aggiornaPitch();
@@ -243,7 +238,9 @@
 
     if (typeof modalitaMedia !== 'undefined') {
       avvisoYtPitch.style.display = (modalitaMedia === 'youtube' && Math.abs(tc) > 0.05) ? 'block' : 'none';
-      if (modalitaMedia === 'local' && !riproduttore.paused && !audioCtx) initPitchEngine();
+      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && !videoPlayer.paused && !audioCtx) {
+        initPitchEngine();
+      }
     }
 
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
@@ -270,9 +267,10 @@
   btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; aggiornaPitch(); });
   btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; aggiornaPitch(); });
 
+  // Persistenza Locale IndexedDB (PC / iPad)
   let dbLocale = null;
   if (window.indexedDB) {
-    const reqDb = indexedDB.open('JazzmagicLocalDB', 1);
+    const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
     reqDb.onupgradeneeded = function(e) {
       const d = e.target.result;
       if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
@@ -284,52 +282,67 @@
       tx.objectStore('files').getAll().onsuccess = function(ev) {
         (ev.target.result || []).forEach(function(x) {
           const fl = new File([x.b], x.n, { type: x.b.type });
-          if (x.t === 'pdf' && typeof libreriaPdfLocali !== 'undefined' && !libreriaPdfLocali.some(i => i.name === fl.name)) libreriaPdfLocali.push(fl);
-          if (x.t === 'aud' && typeof libreriaAudioLocali !== 'undefined' && !libreriaAudioLocali.some(i => i.name === fl.name)) libreriaAudioLocali.push(fl);
+          if (x.t === 'pdf' && typeof filesPdfLocali !== 'undefined' && !filesPdfLocali.some(i => i.name === fl.name)) {
+            filesPdfLocali.push(fl);
+          }
+          if (x.t === 'aud' && typeof filesMediaLocali !== 'undefined' && !filesMediaLocali.some(i => i.name === fl.name)) {
+            filesMediaLocali.push(fl);
+          }
         });
-        if (typeof libreriaAudioLocali !== 'undefined') libreriaAudioLocali.sort((a, b) => a.name.localeCompare(b.name));
-        if (typeof libreriaPdfLocali !== 'undefined') libreriaPdfLocali.sort((a, b) => a.name.localeCompare(b.name));
-        if (typeof aggiornaInterfacciaLibreria === 'function') aggiornaInterfacciaLibreria();
+        if (typeof filesMediaLocali !== 'undefined') filesMediaLocali.sort((a, b) => a.name.localeCompare(b.name));
+        if (typeof filesPdfLocali !== 'undefined') filesPdfLocali.sort((a, b) => a.name.localeCompare(b.name));
+        if (typeof aggiornaLibreriaUI === 'function') aggiornaLibreriaUI();
       };
       tx.objectStore('session').getAll().onsuccess = async function(ev) {
         for (const r of (ev.target.result || [])) {
-          if (r.k === 'm' && r.b && typeof caricaMediaLocaleOUrl === 'function') caricaMediaLocaleOUrl(new File([r.b], r.n, { type: r.b.type }), r.n, true);
-          if (r.k === 'p' && r.b && typeof caricaPdfDaFile === 'function') await caricaPdfDaFile(new File([r.b], r.n, { type: 'application/pdf' }));
+          if (r.k === 'm' && r.b && typeof caricaMediaHtml5 === 'function') {
+            const fl = new File([r.b], r.n, { type: r.b.type });
+            caricaMediaHtml5(URL.createObjectURL(fl), r.n, false);
+          }
+          if (r.k === 'p' && r.b && typeof renderizzaPdf === 'function') {
+            const fl = new File([r.b], r.n, { type: 'application/pdf' });
+            const buf = await fl.arrayBuffer();
+            await renderizzaPdf({ data: buf }, r.n);
+          }
         }
       };
     };
   }
 
   function salvaLibreriaSuDb() {
-    if (!dbLocale || typeof libreriaAudioLocali === 'undefined') return;
+    if (!dbLocale || typeof filesMediaLocali === 'undefined') return;
     const tx = dbLocale.transaction('files', 'readwrite');
-    libreriaAudioLocali.forEach(f => tx.objectStore('files').put({ id: 'aud:' + f.name, t: 'aud', n: f.name, b: f }));
-    libreriaPdfLocali.forEach(f => tx.objectStore('files').put({ id: 'pdf:' + f.name, t: 'pdf', n: f.name, b: f }));
+    filesMediaLocali.forEach(f => tx.objectStore('files').put({ id: 'aud:' + f.name, t: 'aud', n: f.name, b: f }));
+    filesPdfLocali.forEach(f => tx.objectStore('files').put({ id: 'pdf:' + f.name, t: 'pdf', n: f.name, b: f }));
   }
 
-  const inpCart = document.getElementById('scegliCartella');
-  const inpMult = document.getElementById('scegliFileMultipli');
-  if (inpCart) inpCart.addEventListener('change', () => setTimeout(salvaLibreriaSuDb, 150));
-  if (inpMult) inpMult.addEventListener('change', () => setTimeout(salvaLibreriaSuDb, 150));
+  const inpCartella = document.getElementById('inputCartella');
+  if (inpCartella) inpCartella.addEventListener('change', () => setTimeout(salvaLibreriaSuDb, 200));
 
-  const inpMediaSing = document.getElementById('scegliMediaSingolo');
-  if (inpMediaSing) {
-    inpMediaSing.addEventListener('change', function(e) {
+  const inpMedia = document.getElementById('inputMediaLocale');
+  if (inpMedia) {
+    inpMedia.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
-      if (f && dbLocale) dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'm', n: f.name, b: f });
+      if (f && dbLocale) {
+        dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'm', n: f.name, b: f });
+        setTimeout(salvaLibreriaSuDb, 200);
+      }
       setTimeout(aggiornaPitch, 100);
     });
   }
 
-  const inpPdfSing = document.getElementById('scegliPdfSingolo');
-  if (inpPdfSing) {
-    inpPdfSing.addEventListener('change', function(e) {
+  const inpPdf = document.getElementById('inputPdfLocale');
+  if (inpPdf) {
+    inpPdf.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
-      if (f && dbLocale) dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'p', n: f.name, b: f });
+      if (f && dbLocale) {
+        dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'p', n: f.name, b: f });
+        setTimeout(salvaLibreriaSuDb, 200);
+      }
     });
   }
 
-  const btnAzzera = document.getElementById('tastoAzzeraLib');
+  const btnAzzera = document.getElementById('btnAzzeraTutto');
   if (btnAzzera) {
     btnAzzera.addEventListener('click', function() {
       if (dbLocale) {
