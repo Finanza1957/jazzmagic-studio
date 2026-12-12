@@ -1,9 +1,9 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.4';
+  document.title = 'Jazzmagic Guitar Studio Suite 1.3';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.4';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.3';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.4';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.3';
 
   const styleEl = document.createElement('style');
   styleEl.textContent = [
@@ -11,25 +11,7 @@
     '.badge-mem{font-size:0.7rem;color:var(--green);text-align:center;padding:2px 0}',
     '.tuner-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}',
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
-    '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
-
-    /* LAYOUT DUAL-SCREEN (Video su schermo esteso, PDF e controlli su iPad/Principale) */
-    'body.dual-screen-active .divisore { display: none !important; }',
-    'body.dual-screen-active .media-box { min-height: 54px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; }',
-    'body.dual-screen-active .pannello-sx { width: 34% !important; min-width: 280px !important; }',
-    'body.dual-screen-active .pannello-dx { width: 66% !important; flex: 1 !important; }',
-
-    /* ADATTAMENTO IPAD VERTICALE (PORTRAIT) */
-    '@media (orientation: portrait) {',
-    '  .workspace { flex-direction: column !important; }',
-    '  .divisore { display: none !important; }',
-    '  .pannello-sx { width: 100% !important; height: auto !important; max-height: 44vh; border-bottom: 1px solid var(--border); }',
-    '  .pannello-dx { width: 100% !important; flex: 1 !important; height: auto !important; }',
-    '  body.dual-screen-active .workspace { flex-direction: column-reverse !important; }',
-    '  body.dual-screen-active .pannello-dx { width: 100% !important; flex: 1 1 auto !important; height: auto !important; }',
-    '  body.dual-screen-active .pannello-sx { width: 100% !important; max-height: 36vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); border-bottom: none; }',
-    '  body.dual-screen-active .media-box { display: none !important; }',
-    '}'
+    '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}'
   ].join('');
   document.head.appendChild(styleEl);
 
@@ -168,7 +150,6 @@
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
-
   let audioCtx = null;
   let mediaNode = null;
   let pitchEngine = null;
@@ -367,7 +348,6 @@
   btnCentPiu.addEventListener('click', function() { pitchCentesimi = Math.min(100, Number((pitchCentesimi + 1).toFixed(1))); sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
   btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
   btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; aggiornaPitch(true); });
-
   // --- DIAPASON CHITARRA (6 CORDE) ---
   noteBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -544,6 +524,7 @@
     });
   }
 
+  // Intercetta anche il clic sui brani nella libreria laterale per ripristinare il loro preset di intonazione
   const listaMediaEl = document.getElementById('listaMedia');
   if (listaMediaEl) {
     listaMediaEl.addEventListener('click', function() {
@@ -552,205 +533,6 @@
       }, 80);
     });
   }
-
-  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (SCHERMO ESTESO) ---
-  const pannelloSx = document.getElementById('pannelloSx');
-  const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
-  const mediaBox = pannelloSx ? pannelloSx.querySelector('.media-box') : null;
-  const ytContainerEl = document.getElementById('ytContainer');
-  const ytErrorBoxEl = document.getElementById('ytErrorBox');
-  const placeholderMediaEl = document.getElementById('placeholderMedia');
-
-  let extVideoWin = null;
-  let extVideoCheckTimer = null;
-  let btnDualScreen = null;
-
-  const placeholderEsterno = document.createElement('div');
-  placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:10px;line-height:1.4';
-  placeholderEsterno.innerHTML = '🖥️ <strong>Video attivo sullo schermo esteso</strong><br>Orientamento video bloccato su orizzontale';
-  if (mediaBox) mediaBox.appendChild(placeholderEsterno);
-
-  function rientraVideoDaSchermoEsteso() {
-    if (extVideoCheckTimer) {
-      clearInterval(extVideoCheckTimer);
-      extVideoCheckTimer = null;
-    }
-    if (mediaBox) {
-      if (videoPlayer && videoPlayer.parentNode !== mediaBox) mediaBox.appendChild(videoPlayer);
-      if (ytContainerEl && ytContainerEl.parentNode !== mediaBox) mediaBox.appendChild(ytContainerEl);
-      if (ytErrorBoxEl && ytErrorBoxEl.parentNode !== mediaBox) mediaBox.appendChild(ytErrorBoxEl);
-      if (placeholderMediaEl && placeholderMediaEl.parentNode !== mediaBox) mediaBox.appendChild(placeholderMediaEl);
-    }
-    placeholderEsterno.style.display = 'none';
-    document.body.classList.remove('dual-screen-active');
-
-    if (extVideoWin && !extVideoWin.closed) {
-      try { extVideoWin.close(); } catch (e) {}
-    }
-    extVideoWin = null;
-
-    if (btnDualScreen) {
-      btnDualScreen.classList.remove('btn-green');
-      btnDualScreen.textContent = '🖥️ Schermo Esteso';
-    }
-  }
-
-  function apriVideoSuSchermoEsteso() {
-    if (extVideoWin && !extVideoWin.closed) {
-      rientraVideoDaSchermoEsteso();
-      return;
-    }
-
-    const leftPos = (window.screen && window.screen.availWidth) ? window.screen.availWidth : 100;
-    const winFeatures = `popup=yes,width=1280,height=720,left=${leftPos},top=40,resizable=yes`;
-    const popup = window.open('', 'JazzmagicVideoExtended', winFeatures);
-
-    if (!popup) {
-      alert('Il browser ha bloccato la finestra del secondo schermo. Consenti i pop-up per questo sito nelle impostazioni di Safari/Chrome.');
-      return;
-    }
-
-    extVideoWin = popup;
-    const doc = popup.document;
-    doc.open();
-    doc.write(`<!DOCTYPE html>
-<html lang="it">
-<head>
-  <meta charset="UTF-8">
-  <title>Jazzmagic 1.4 - Schermo Esteso Video</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      background: #000000;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-    #extStage {
-      width: 100vw;
-      height: 100vh;
-      max-width: 177.78vh;
-      max-height: 56.25vw;
-      background: #050507;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-    video {
-      width: 100% !important;
-      height: 100% !important;
-      max-height: 100% !important;
-      object-fit: contain;
-      background: #000;
-    }
-    #ytContainer {
-      width: 100% !important;
-      height: 100% !important;
-    }
-    #ytContainer iframe {
-      width: 100% !important;
-      height: 100% !important;
-      border: none;
-    }
-    .placeholder {
-      color: #a1a1aa;
-      font-size: 1.1rem;
-      text-align: center;
-      padding: 20px;
-    }
-    .yt-error-box {
-      color: #fca5a5;
-      text-align: center;
-      padding: 20px;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .ext-hint {
-      position: fixed;
-      top: 10px;
-      right: 12px;
-      background: rgba(20, 20, 25, 0.78);
-      color: #eab308;
-      border: 1px solid #383842;
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      opacity: 0.85;
-      transition: opacity 0.4s;
-      pointer-events: none;
-      z-index: 999;
-    }
-    body:hover .ext-hint { opacity: 0.95; }
-  </style>
-</head>
-<body>
-  <div class="ext-hint">🎸 Schermo Esteso (Orizzontale Bloccato) — Trascina sul monitor esterno</div>
-  <div id="extStage"></div>
-</body>
-</html>`);
-    doc.close();
-
-    const extStage = doc.getElementById('extStage');
-    if (extStage) {
-      if (placeholderMediaEl) extStage.appendChild(placeholderMediaEl);
-      if (videoPlayer) extStage.appendChild(videoPlayer);
-      if (ytContainerEl) extStage.appendChild(ytContainerEl);
-      if (ytErrorBoxEl) extStage.appendChild(ytErrorBoxEl);
-    }
-
-    placeholderEsterno.style.display = 'block';
-    document.body.classList.add('dual-screen-active');
-
-    if (btnDualScreen) {
-      btnDualScreen.classList.add('btn-green');
-      btnDualScreen.textContent = '🖥️ Riporta Video Qui';
-    }
-
-    popup.addEventListener('beforeunload', rientraVideoDaSchermoEsteso);
-    extVideoCheckTimer = setInterval(function() {
-      if (!extVideoWin || extVideoWin.closed) {
-        rientraVideoDaSchermoEsteso();
-      }
-    }, 500);
-  }
-
-  window.addEventListener('beforeunload', function() {
-    if (extVideoWin && !extVideoWin.closed) {
-      try { extVideoWin.close(); } catch (e) {}
-    }
-  });
-
-  if (headerMedia && controlsBox) {
-    btnDualScreen = document.createElement('button');
-    btnDualScreen.type = 'button';
-    btnDualScreen.className = 'btn btn-sm';
-    btnDualScreen.title = 'Sposta il video su un secondo schermo esteso mantenendo PDF e controlli qui';
-    btnDualScreen.textContent = '🖥️ Schermo Esteso';
-    btnDualScreen.addEventListener('click', apriVideoSuSchermoEsteso);
-    headerMedia.insertBefore(btnDualScreen, headerMedia.firstChild);
-
-    const btnToggleCtrl = document.createElement('button');
-    btnToggleCtrl.type = 'button';
-    btnToggleCtrl.className = 'btn btn-sm btn-gold';
-    btnToggleCtrl.title = 'Mostra/Nascondi pannello controlli per ingrandire il video o il PDF';
-    btnToggleCtrl.textContent = '🎛️ Controlli';
-
-    let controlliVisibili = true;
-    btnToggleCtrl.addEventListener('click', function() {
-      controlliVisibili = !controlliVisibili;
-      controlsBox.style.display = controlliVisibili ? 'flex' : 'none';
-      btnToggleCtrl.classList.toggle('btn-gold', controlliVisibili);
-      btnToggleCtrl.textContent = controlliVisibili ? '🎛️ Controlli' : '🎛️ Mostra Controlli';
-    });
-
-    headerMedia.insertBefore(btnToggleCtrl, headerMedia.firstChild);
-  }
-
   const btnAzzera = document.getElementById('btnAzzeraTutto');
   if (btnAzzera) {
     btnAzzera.addEventListener('click', function() {
@@ -762,6 +544,26 @@
         tx.objectStore('session').clear();
       }
     });
+  }
+  // --- PULSANTE COLLASSA / ESPANDI CONTROLLI VIDEO ---
+  const pannelloSx = document.getElementById('pannelloSx');
+  const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
+  if (headerMedia && controlsBox) {
+    const btnToggleCtrl = document.createElement('button');
+    btnToggleCtrl.type = 'button';
+    btnToggleCtrl.className = 'btn btn-sm btn-gold';
+    btnToggleCtrl.title = 'Mostra/Nascondi pannello controlli per ingrandire il video';
+    btnToggleCtrl.textContent = '🎛️ Controlli';
+
+    let controlliVisibili = true;
+    btnToggleCtrl.addEventListener('click', function() {
+      controlliVisibili = !controlliVisibili;
+      controlsBox.style.display = controlliVisibili ? 'flex' : 'none';
+      btnToggleCtrl.classList.toggle('btn-gold', controlliVisibili);
+      btnToggleCtrl.textContent = controlliVisibili ? '🎛️ Controlli' : '🎛️ Mostra Controlli';
+    });
+
+    headerMedia.insertBefore(btnToggleCtrl, headerMedia.firstChild);
   }
 
 })();
