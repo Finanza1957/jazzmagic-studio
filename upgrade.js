@@ -96,7 +96,7 @@
 
     const debugBar = document.createElement('div');
     debugBar.id = 'extDebugBar';
-    debugBar.textContent = 'Stato video: nessuno';
+    debugBar.textContent = 'Pronto: carica il video qui e premi Play sull\'iPad';
     document.body.appendChild(debugBar);
 
     const stage = document.createElement('div');
@@ -136,7 +136,7 @@
         '<div style="color:#d4d4d8;font-size:0.9rem;line-height:1.5;">' +
         'Tocca il pulsante blu qui sotto e seleziona il tuo video' +
         (nomeFileSuggerito ? ' (<strong style="color:#facc15;">' + nomeFileSuggerito + '</strong>)' : '') +
-        ':<br>poi i tasti <b>Play / Pausa / Loop</b> sull\'iPad lo comanderanno in sincronia!' +
+        ':<br>poi premi <b>▶ Play</b> sull\'iPad per avviarlo e sincronizzarlo!' +
         '</div>';
 
       const btnPick = document.createElement('button');
@@ -170,7 +170,7 @@
       }
 
       extVid.addEventListener('loadedmetadata', function() {
-        debugBar.textContent = 'Video caricato (' + extVid.duration.toFixed(1) + 's) - pronto';
+        debugBar.textContent = 'Pronto (' + extVid.duration.toFixed(1) + 's) - premi Play sull\'iPad';
         if (data) {
           try { extVid.currentTime = data.time || 0; } catch (e) {}
           extVid.playbackRate = data.rate || 1;
@@ -187,8 +187,6 @@
       });
     }
 
-    // IMPORTANTISSIMO SU IPADOS SAFARI: NON mettere in pausa subito dentro 'change'
-    // Lasciamo partire il video dal gesto utente dell'input file così Safari sblocca definitivamente il decoder!
     fileInputExt.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
       if (!f) return;
@@ -197,18 +195,22 @@
       }
       lastLocalObjectUrl = URL.createObjectURL(f);
       currentMediaKey = 'manual:' + f.name;
-      debugBar.textContent = 'Apertura: ' + f.name + '...';
+      debugBar.textContent = 'Caricamento: ' + f.name + '...';
       montaVideoElement(lastLocalObjectUrl, ultimoStatoRicevuto, true);
-      // Avvio immediato nel contesto del gesto utente
       if (extVid) {
         extVid.play().then(function() {
-          debugBar.textContent = 'In riproduzione: ' + f.name;
           if (ultimoStatoRicevuto) {
             try { extVid.currentTime = ultimoStatoRicevuto.time || 0; } catch (err) {}
             extVid.playbackRate = ultimoStatoRicevuto.rate || 1;
             if (!ultimoStatoRicevuto.playing) {
               extVid.pause();
+              debugBar.textContent = 'Video pronto (in pausa con iPad): premi Play sull\'iPad!';
+            } else {
+              debugBar.textContent = '▶ In riproduzione sincronizzata: ' + f.name;
             }
+          } else {
+            extVid.pause();
+            debugBar.textContent = 'Video pronto: premi Play sull\'iPad!';
           }
         }).catch(function(err) {
           debugBar.textContent = 'Tocca il tasto Play al centro del video (' + (err && err.name ? err.name : 'bloccato') + ')';
@@ -218,7 +220,7 @@
 
     function sincronizzaVideoEsistente(rec) {
       if (!extVid || !rec) return;
-      if (extVid.readyState < 1) return; // Non toccare currentTime finché i metadati non sono pronti!
+      if (extVid.readyState < 1) return;
 
       const targetRate = rec.rate || 1;
       if (Math.abs(extVid.playbackRate - targetRate) > 0.01) {
@@ -228,7 +230,6 @@
       const targetTime = rec.time || 0;
       const diff = Math.abs(extVid.currentTime - targetTime);
       const now = Date.now();
-      // Evita seek continui che bloccano iOS/iPadOS Safari: riallinea solo se lo scarto supera 0.5s e almeno ogni 400ms
       if ((rec.seek || diff > 0.5) && (now - lastSeekAppliedAt > 400)) {
         lastSeekAppliedAt = now;
         try { extVid.currentTime = targetTime; } catch (e) {}
@@ -237,7 +238,7 @@
       if (rec.playing) {
         if (extVid.paused) {
           extVid.play().then(function() {
-            debugBar.textContent = '▶ Sync: ' + extVid.currentTime.toFixed(1) + 's / ' + targetTime.toFixed(1) + 's';
+            debugBar.textContent = '▶ Sync OK: ' + extVid.currentTime.toFixed(1) + 's (' + Math.round(targetRate * 100) + '%)';
           }).catch(function() {
             debugBar.textContent = 'Tocca ▶ Play al centro del video per sbloccare';
           });
@@ -248,7 +249,7 @@
         if (!extVid.paused) {
           extVid.pause();
         }
-        debugBar.textContent = '⏸ Pausa a ' + targetTime.toFixed(1) + 's';
+        debugBar.textContent = '⏸ In pausa a ' + targetTime.toFixed(1) + 's — premi Play sull\'iPad';
       }
     }
 
@@ -362,10 +363,10 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: il video sull'iPad resta attivo ma ridotto a una striscia sottile così Safari NON lo sospende! */
+    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: nasconde visivamente il video (opacity:0) senza metterlo in display:none così Safari non blocca l'audio/timer */
     'body.dual-screen-active .divisore { display: none !important; }',
-    'body.dual-screen-active .media-box { min-height: 44px !important; max-height: 44px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; }',
-    'body.dual-screen-active .media-box video { width: 64px !important; height: 36px !important; position: absolute; left: 8px; opacity: 0.35; pointer-events: none; }',
+    'body.dual-screen-active .media-box { min-height: 44px !important; max-height: 44px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; overflow: hidden !important; }',
+    'body.dual-screen-active .media-box video { width: 1px !important; height: 1px !important; opacity: 0 !important; position: absolute !important; left: -9999px !important; pointer-events: none !important; }',
     'body.dual-screen-active .media-box #ytContainer, body.dual-screen-active .media-box #placeholderMedia { display: none !important; }',
     'body.dual-screen-active .pannello-sx { width: 34% !important; min-width: 280px !important; }',
     'body.dual-screen-active .pannello-dx { width: 66% !important; flex: 1 !important; }',
@@ -379,7 +380,7 @@
     '  body.dual-screen-active .workspace { flex-direction: column-reverse !important; }',
     '  body.dual-screen-active .pannello-dx { width: 100% !important; flex: 1 1 auto !important; height: auto !important; }',
     '  body.dual-screen-active .pannello-sx { width: 100% !important; max-height: 36vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); border-bottom: none; }',
-    '  body.dual-screen-active .media-box { min-height: 34px !important; max-height: 34px !important; }',
+    '  body.dual-screen-active .media-box { min-height: 36px !important; max-height: 36px !important; }',
     '}'
   ].join('');
   document.head.appendChild(styleEl);
@@ -955,8 +956,8 @@
   let ultimoMediaIdInviato = '';
 
   const placeholderEsterno = document.createElement('div');
-  placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:8px 8px 8px 80px;line-height:1.35';
-  placeholderEsterno.innerHTML = '🖥️ <strong>Schermo Esteso Attivo</strong><br><span style="color:var(--text-muted);font-size:0.7rem;">Controlla Play, Pausa, Loop e Velocità qui sotto.</span>';
+  placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:8px;line-height:1.35;width:100%';
+  placeholderEsterno.innerHTML = '🖥️ <strong>Schermo Esteso Attivo</strong> — <span style="color:var(--text-muted);font-size:0.72rem;">Premi Play qui sotto per avviare il video sul monitor esterno.</span>';
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
   function inviaStatoAlRicevitore(forzaSeek, forzaBlob) {
