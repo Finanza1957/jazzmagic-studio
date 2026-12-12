@@ -5,6 +5,16 @@
   const badgeTop = document.querySelector('.brand-badge');
   if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.3';
 
+  // SBLOCCA SELEZIONE MP3/MP4/WAV GRIGI SU IPADOS (Safari File Picker)
+  const inpMediaFix = document.getElementById('inputMediaLocale');
+  if (inpMediaFix) {
+    inpMediaFix.removeAttribute('accept');
+  }
+  const inpCartellaFix = document.getElementById('inputCartella');
+  if (inpCartellaFix) {
+    inpCartellaFix.removeAttribute('accept');
+  }
+
   const styleEl = document.createElement('style');
   styleEl.textContent = [
     '.box-pitch,.box-tools{background:#141419;border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:4px}',
@@ -250,7 +260,6 @@
     });
   }
 
-  // Salvataggio automatico dell'intonazione per singolo brano
   const PITCH_TRACKS_KEY = 'jazzmagic_pitch_tracks_v1';
 
   function salvaPresetBrano() {
@@ -348,7 +357,7 @@
   btnCentPiu.addEventListener('click', function() { pitchCentesimi = Math.min(100, Number((pitchCentesimi + 1).toFixed(1))); sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
   btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
   btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; aggiornaPitch(true); });
-  // --- DIAPASON CHITARRA (6 CORDE) ---
+
   noteBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
       const wasSame = (activeNoteBtn === btn);
@@ -524,7 +533,6 @@
     });
   }
 
-  // Intercetta anche il clic sui brani nella libreria laterale per ripristinare il loro preset di intonazione
   const listaMediaEl = document.getElementById('listaMedia');
   if (listaMediaEl) {
     listaMediaEl.addEventListener('click', function() {
@@ -545,6 +553,7 @@
       }
     });
   }
+
   // --- PULSANTE COLLASSA / ESPANDI CONTROLLI VIDEO ---
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
