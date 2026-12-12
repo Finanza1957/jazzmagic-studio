@@ -2,7 +2,7 @@
   const urlParams = new URLSearchParams(window.location.search);
   const isRicevitoreEsteso = urlParams.get('extvideo') === '1';
 
-  // Funzione condivisa per salvare/leggere il file video locale in IndexedDB (condiviso tra tutte le finestre Safari dello stesso sito)
+  // Funzione condivisa per salvare/leggere il file video locale in IndexedDB
   function salvaFileVideoEstesoInDb(fileBlob, fileName) {
     if (!window.indexedDB || !fileBlob) return;
     try {
@@ -56,7 +56,9 @@
       '#extStage { width:100vw; height:100vh; max-width:177.78vh; max-height:56.25vw; background:#050507; display:flex; align-items:center; justify-content:center; position:relative; }',
       'video, iframe { width:100% !important; height:100% !important; border:none; object-fit:contain; background:#000; }',
       '.ext-msg { color:#e4e4e7; font-size:1.1rem; text-align:center; padding:24px; line-height:1.5; }',
-      '.ext-badge { position:fixed; top:10px; right:12px; background:rgba(20,20,25,0.85); color:#eab308; border:1px solid #383842; padding:6px 12px; border-radius:6px; font-size:0.78rem; z-index:999; pointer-events:none; }'
+      '.ext-badge { position:fixed; top:10px; right:12px; background:rgba(20,20,25,0.85); color:#eab308; border:1px solid #383842; padding:6px 12px; border-radius:6px; font-size:0.78rem; z-index:999; pointer-events:none; }',
+      '#btnUnlockOverlay { position:fixed; inset:0; background:rgba(0,0,0,0.75); display:none; align-items:center; justify-content:center; z-index:1000; cursor:pointer; }',
+      '#btnUnlockOverlay button { background:#10b981; color:#052e16; border:none; padding:16px 28px; border-radius:12px; font-size:1.1rem; font-weight:700; box-shadow:0 10px 30px rgba(0,0,0,0.6); cursor:pointer; }'
     ].join('');
     document.head.appendChild(styleExt);
 
@@ -64,6 +66,11 @@
     badge.className = 'ext-badge';
     badge.textContent = '🎸 Monitor Esteso Video (Orizzontale Bloccato)';
     document.body.appendChild(badge);
+
+    const unlockOverlay = document.createElement('div');
+    unlockOverlay.id = 'btnUnlockOverlay';
+    unlockOverlay.innerHTML = '<button type="button">▶ Tocca qui per avviare il Video sullo Schermo Esteso</button>';
+    document.body.appendChild(unlockOverlay);
 
     const stage = document.createElement('div');
     stage.id = 'extStage';
@@ -78,20 +85,38 @@
     let lastLocalObjectUrl = null;
     let loadingLocalFromDb = false;
 
+    unlockOverlay.addEventListener('click', function() {
+      unlockOverlay.style.display = 'none';
+      if (extVid) {
+        extVid.muted = true;
+        extVid.play().catch(function() {});
+      }
+    });
+
     function montaVideoElement(urlVideo, data) {
       extYt = null;
       stage.innerHTML = '';
       extVid = document.createElement('video');
       extVid.src = urlVideo;
       extVid.playsInline = true;
-      extVid.muted = true; // Audio gestito dalla suite principale con pitch e velocità
+      extVid.setAttribute('playsinline', '');
+      extVid.setAttribute('webkit-playsinline', '');
+      extVid.muted = true;
+      extVid.defaultMuted = true;
       extVid.controls = false;
       stage.appendChild(extVid);
 
       extVid.addEventListener('loadedmetadata', function() {
         extVid.currentTime = data.time || 0;
         extVid.playbackRate = data.rate || 1;
-        if (data.playing) extVid.play().catch(function() {});
+        if (data.playing) {
+          const p = extVid.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function() {
+              unlockOverlay.style.display = 'flex';
+            });
+          }
+        }
       }, { once: true });
     }
 
@@ -99,6 +124,7 @@
       if (!data) return;
 
       if (data.type === 'close') {
+        unlockOverlay.style.display = 'none';
         if (lastLocalObjectUrl) {
           try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
           lastLocalObjectUrl = null;
@@ -113,6 +139,7 @@
 
       if (data.type === 'none') {
         if (currentExtType !== 'none') {
+          unlockOverlay.style.display = 'none';
           currentExtType = 'none';
           currentExtKey = '';
           extVid = null;
@@ -143,11 +170,16 @@
           if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
             extVid.playbackRate = data.rate || 1;
           }
-          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.2) {
+          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.25) {
             extVid.currentTime = data.time || 0;
           }
           if (data.playing && extVid.paused) {
-            extVid.play().catch(function() {});
+            const p = extVid.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(function() {
+                unlockOverlay.style.display = 'flex';
+              });
+            }
           } else if (!data.playing && !extVid.paused) {
             extVid.pause();
           }
@@ -163,11 +195,16 @@
           if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
             extVid.playbackRate = data.rate || 1;
           }
-          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.2) {
+          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.25) {
             extVid.currentTime = data.time || 0;
           }
           if (data.playing && extVid.paused) {
-            extVid.play().catch(function() {});
+            const p = extVid.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(function() {
+                unlockOverlay.style.display = 'flex';
+              });
+            }
           } else if (!data.playing && !extVid.paused) {
             extVid.pause();
           }
@@ -206,10 +243,14 @@
         try { aggiornaStatoRicevitore(JSON.parse(ev.newValue)); } catch (e) {}
       }
     });
-    try {
-      const saved = localStorage.getItem('jazzmagic_dual_state');
-      if (saved) aggiornaStatoRicevitore(JSON.parse(saved));
-    } catch (e) {}
+
+    // Polling rapido ogni 120ms direttamente da localStorage + IndexedDB (garantisce funzionamento anche su iPadOS quando Safari sospende BroadcastChannel tra finestre separate)
+    setInterval(function() {
+      try {
+        const saved = localStorage.getItem('jazzmagic_dual_state');
+        if (saved) aggiornaStatoRicevitore(JSON.parse(saved));
+      } catch (e) {}
+    }, 120);
 
     return;
   }
@@ -231,9 +272,10 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE */
+    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: nasconde il video locale sull'iPad e allarga il PDF */
     'body.dual-screen-active .divisore { display: none !important; }',
     'body.dual-screen-active .media-box { min-height: 54px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; }',
+    'body.dual-screen-active .media-box video, body.dual-screen-active .media-box #ytContainer, body.dual-screen-active .media-box #placeholderMedia { display: none !important; }',
     'body.dual-screen-active .pannello-sx { width: 34% !important; min-width: 280px !important; }',
     'body.dual-screen-active .pannello-dx { width: 66% !important; flex: 1 !important; }',
 
@@ -768,7 +810,6 @@
     });
   }
 
-  // Quando si clicca su un file nella libreria laterale, salva il Blob in IndexedDB per il secondo schermo
   const listaMediaEl = document.getElementById('listaMedia');
   if (listaMediaEl) {
     listaMediaEl.addEventListener('click', function(e) {
@@ -805,7 +846,7 @@
   }
 
   // =========================================================================
-  // DOPPIO SCHERMO CON BROADCASTCHANNEL + INDEXEDDB BLOB SHARING
+  // DOPPIO SCHERMO CON BROADCASTCHANNEL + INDEXEDDB + LOCALSTORAGE POLLING
   // =========================================================================
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
@@ -818,8 +859,8 @@
   let lastYtTimeSent = -1;
 
   const placeholderEsterno = document.createElement('div');
-  placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:10px;line-height:1.4';
-  placeholderEsterno.innerHTML = '🖥️ <strong>Modalità Schermo Esteso Attiva</strong><br><span style="color:var(--text-muted);font-size:0.72rem;">Video inviato all\'altra finestra Safari; qui restano PDF e controlli.</span>';
+  placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:12px;line-height:1.4';
+  placeholderEsterno.innerHTML = '🖥️ <strong>Video inviato allo Schermo Esteso</strong><br><span style="color:var(--text-muted);font-size:0.72rem;">Usa i controlli qui sotto (Play/Pausa, Loop, Velocità, Intonazione) per comandarlo.</span>';
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
   function inviaStatoAlRicevitore(forzaSeek) {
@@ -882,7 +923,9 @@
       btnDualScreen.classList.remove('btn-green');
       btnDualScreen.textContent = '🖥️ Schermo Esteso';
     }
-    if (bcSender) bcSender.postMessage({ type: 'close' });
+    const closeMsg = { type: 'close' };
+    if (bcSender) bcSender.postMessage(closeMsg);
+    try { localStorage.setItem('jazzmagic_dual_state', JSON.stringify(closeMsg)); } catch (e) {}
   }
 
   function attivaDualMode() {
@@ -891,7 +934,6 @@
       return;
     }
 
-    // Se è caricato un file locale dalla libreria, assicuriamoci che il Blob sia già salvato in IndexedDB
     if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'local' && typeof currentMediaName !== 'undefined' && typeof filesMediaLocali !== 'undefined') {
       const fLoc = filesMediaLocali.find(f => f.name === currentMediaName);
       if (fLoc) {
@@ -913,11 +955,10 @@
       try { ytPlayer.mute(); } catch (e) {}
     }
 
-    // Piccolo ritardo per dare tempo a IndexedDB di scrivere il Blob se è un file locale grande
     setTimeout(function() { inviaStatoAlRicevitore(true); }, 180);
     syncBroadcastTimer = setInterval(function() {
       inviaStatoAlRicevitore(false);
-    }, 150);
+    }, 120);
   }
 
   if (bcSender) {
