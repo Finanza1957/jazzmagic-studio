@@ -2,45 +2,42 @@
   const urlParams = new URLSearchParams(window.location.search);
   const isRicevitoreEsteso = urlParams.get('extvideo') === '1';
 
-  // Funzione condivisa per salvare/leggere il file video locale in IndexedDB
-  function salvaFileVideoEstesoInDb(fileBlob, fileName) {
-    if (!window.indexedDB || !fileBlob) return;
+  // Helper IndexedDB condiviso (store dedicato 'ext_video_store' per massima affidabilità su iPadOS Safari)
+  function apriDbEsteso(onReady) {
+    if (!window.indexedDB) return;
     try {
-      const req = indexedDB.open('JazzmagicLocalDB_v2', 1);
+      const req = indexedDB.open('JazzmagicExtVideoDB_v1', 1);
       req.onupgradeneeded = function(e) {
         const d = e.target.result;
-        if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('session')) d.createObjectStore('session', { keyPath: 'k' });
+        if (!d.objectStoreNames.contains('live')) {
+          d.createObjectStore('live', { keyPath: 'id' });
+        }
       };
       req.onsuccess = function(e) {
-        const db = e.target.result;
-        const tx = db.transaction('session', 'readwrite');
-        tx.objectStore('session').put({ k: 'ext_live_video', n: fileName || 'video.mp4', b: fileBlob, ts: Date.now() });
+        onReady(e.target.result);
       };
     } catch (err) {}
   }
 
-  function leggiFileVideoEstesoDaDb(callback) {
-    if (!window.indexedDB) return;
-    try {
-      const req = indexedDB.open('JazzmagicLocalDB_v2', 1);
-      req.onupgradeneeded = function(e) {
-        const d = e.target.result;
-        if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('session')) d.createObjectStore('session', { keyPath: 'k' });
-      };
-      req.onsuccess = function(e) {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains('session')) return;
-        const tx = db.transaction('session', 'readonly');
-        const g = tx.objectStore('session').get('ext_live_video');
+  function scriviStatoSuDb(record) {
+    apriDbEsteso(function(db) {
+      try {
+        const tx = db.transaction('live', 'readwrite');
+        tx.objectStore('live').put(record);
+      } catch (err) {}
+    });
+  }
+
+  function leggiStatoDaDb(callback) {
+    apriDbEsteso(function(db) {
+      try {
+        const tx = db.transaction('live', 'readonly');
+        const g = tx.objectStore('live').get('current');
         g.onsuccess = function() {
-          if (g.result && g.result.b) {
-            callback(g.result);
-          }
+          if (g.result) callback(g.result);
         };
-      };
-    } catch (err) {}
+      } catch (err) {}
+    });
   }
 
   // =========================================================================
@@ -74,16 +71,14 @@
 
     const stage = document.createElement('div');
     stage.id = 'extStage';
-    stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso Prontissimo!</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Torna sulla finestra principale dell\'iPad, tocca <b>Schermo Esteso</b> e premi <b>Play</b>.</span></div>';
+    stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso Prontissimo!</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Torna sull\'iPad, tocca <b>Schermo Esteso</b> e premi <b>Play</b>.</span></div>';
     document.body.appendChild(stage);
 
-    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
     let extVid = null;
     let extYt = null;
-    let currentExtKey = '';
+    let currentMediaKey = '';
     let currentExtType = 'none';
     let lastLocalObjectUrl = null;
-    let loadingLocalFromDb = false;
 
     unlockOverlay.addEventListener('click', function() {
       unlockOverlay.style.display = 'none';
@@ -120,137 +115,104 @@
       }, { once: true });
     }
 
-    function aggiornaStatoRicevitore(data) {
-      if (!data) return;
+    function applicaRecordEsteso(rec) {
+      if (!rec) return;
 
-      if (data.type === 'close') {
-        unlockOverlay.style.display = 'none';
-        if (lastLocalObjectUrl) {
-          try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
-          lastLocalObjectUrl = null;
-        }
-        currentExtType = 'none';
-        currentExtKey = '';
-        extVid = null;
-        extYt = null;
-        stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso in pausa</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Premi nuovamente <b>Schermo Esteso</b> sull\'iPad per riattivare il video.</span></div>';
-        return;
-      }
-
-      if (data.type === 'none') {
+      if (!rec.active) {
         if (currentExtType !== 'none') {
           unlockOverlay.style.display = 'none';
+          if (lastLocalObjectUrl) {
+            try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
+            lastLocalObjectUrl = null;
+          }
           currentExtType = 'none';
-          currentExtKey = '';
+          currentMediaKey = '';
           extVid = null;
           extYt = null;
-          stage.innerHTML = '<div class="ext-msg">🖥️ <strong>In attesa del video dall\'iPad...</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Carica un file video locale, un link Aruba o YouTube sull\'iPad.</span></div>';
+          stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso in attesa</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Tocca <b>Schermo Esteso</b> sull\'iPad per inviare qui il video.</span></div>';
         }
         return;
       }
 
-      if (data.type === 'local_db') {
-        const key = 'local_db:' + (data.name || '') + ':' + (data.ts || '');
-        if (currentExtType !== 'local_db' || currentExtKey !== key) {
-          if (loadingLocalFromDb) return;
-          loadingLocalFromDb = true;
-          leggiFileVideoEstesoDaDb(function(record) {
-            loadingLocalFromDb = false;
-            currentExtType = 'local_db';
-            currentExtKey = key;
-            if (lastLocalObjectUrl) {
-              try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
-            }
-            lastLocalObjectUrl = URL.createObjectURL(record.b);
-            montaVideoElement(lastLocalObjectUrl, data);
-          });
-          return;
+      if (rec.type === 'local_blob' && rec.blob) {
+        const key = 'blob:' + (rec.name || '') + ':' + (rec.mediaId || '');
+        if (currentExtType !== 'local_blob' || currentMediaKey !== key) {
+          currentExtType = 'local_blob';
+          currentMediaKey = key;
+          if (lastLocalObjectUrl) {
+            try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
+          }
+          lastLocalObjectUrl = URL.createObjectURL(rec.blob);
+          montaVideoElement(lastLocalObjectUrl, rec);
         }
         if (extVid) {
-          if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
-            extVid.playbackRate = data.rate || 1;
+          if (Math.abs(extVid.playbackRate - (rec.rate || 1)) > 0.01) {
+            extVid.playbackRate = rec.rate || 1;
           }
-          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.25) {
-            extVid.currentTime = data.time || 0;
+          if (Math.abs(extVid.currentTime - (rec.time || 0)) > 0.25) {
+            extVid.currentTime = rec.time || 0;
           }
-          if (data.playing && extVid.paused) {
+          if (rec.playing && extVid.paused) {
             const p = extVid.play();
             if (p && typeof p.catch === 'function') {
-              p.catch(function() {
-                unlockOverlay.style.display = 'flex';
-              });
+              p.catch(function() { unlockOverlay.style.display = 'flex'; });
             }
-          } else if (!data.playing && !extVid.paused) {
+          } else if (!rec.playing && !extVid.paused) {
             extVid.pause();
           }
         }
-      } else if (data.type === 'video' && data.src) {
-        const key = 'video:' + data.src;
-        if (currentExtType !== 'video' || currentExtKey !== key) {
-          currentExtType = 'video';
-          currentExtKey = key;
-          montaVideoElement(data.src, data);
+      } else if (rec.type === 'url_video' && rec.src) {
+        const key = 'url:' + rec.src;
+        if (currentExtType !== 'url_video' || currentMediaKey !== key) {
+          currentExtType = 'url_video';
+          currentMediaKey = key;
+          montaVideoElement(rec.src, rec);
         }
         if (extVid) {
-          if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
-            extVid.playbackRate = data.rate || 1;
+          if (Math.abs(extVid.playbackRate - (rec.rate || 1)) > 0.01) {
+            extVid.playbackRate = rec.rate || 1;
           }
-          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.25) {
-            extVid.currentTime = data.time || 0;
+          if (Math.abs(extVid.currentTime - (rec.time || 0)) > 0.25) {
+            extVid.currentTime = rec.time || 0;
           }
-          if (data.playing && extVid.paused) {
+          if (rec.playing && extVid.paused) {
             const p = extVid.play();
             if (p && typeof p.catch === 'function') {
-              p.catch(function() {
-                unlockOverlay.style.display = 'flex';
-              });
+              p.catch(function() { unlockOverlay.style.display = 'flex'; });
             }
-          } else if (!data.playing && !extVid.paused) {
+          } else if (!rec.playing && !extVid.paused) {
             extVid.pause();
           }
         }
-      } else if (data.type === 'youtube' && data.src) {
-        const key = 'yt:' + data.src;
-        if (currentExtType !== 'youtube' || currentExtKey !== key) {
+      } else if (rec.type === 'youtube' && rec.src) {
+        const key = 'yt:' + rec.src;
+        if (currentExtType !== 'youtube' || currentMediaKey !== key) {
           currentExtType = 'youtube';
-          currentExtKey = key;
+          currentMediaKey = key;
           extVid = null;
           stage.innerHTML = '';
           extYt = document.createElement('iframe');
-          const startSec = Math.floor(data.time || 0);
+          const startSec = Math.floor(rec.time || 0);
           const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? '&origin=' + encodeURIComponent(window.location.origin) : '';
-          extYt.src = 'https://www.youtube.com/embed/' + data.src + '?autoplay=' + (data.playing ? '1' : '0') + '&rel=0&playsinline=1&enablejsapi=1&start=' + startSec + originParam;
+          extYt.src = 'https://www.youtube.com/embed/' + rec.src + '?autoplay=' + (rec.playing ? '1' : '0') + '&rel=0&playsinline=1&enablejsapi=1&start=' + startSec + originParam;
           extYt.allow = 'autoplay; fullscreen; encrypted-media';
           extYt.allowFullscreen = true;
           stage.appendChild(extYt);
         } else if (extYt && extYt.contentWindow) {
-          const cmd = data.playing ? 'playVideo' : 'pauseVideo';
+          const cmd = rec.playing ? 'playVideo' : 'pauseVideo';
           extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
-          if (data.seek) {
-            extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [data.time || 0, true] }), '*');
+          if (rec.seek) {
+            extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [rec.time || 0, true] }), '*');
           }
-          extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [data.rate || 1] }), '*');
+          extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rec.rate || 1] }), '*');
         }
       }
     }
 
-    if (bc) {
-      bc.onmessage = function(ev) { aggiornaStatoRicevitore(ev.data); };
-      bc.postMessage({ type: 'receiver_ready' });
-    }
-    window.addEventListener('storage', function(ev) {
-      if (ev.key === 'jazzmagic_dual_state' && ev.newValue) {
-        try { aggiornaStatoRicevitore(JSON.parse(ev.newValue)); } catch (e) {}
-      }
-    });
-
-    // Polling rapido ogni 120ms direttamente da localStorage + IndexedDB (garantisce funzionamento anche su iPadOS quando Safari sospende BroadcastChannel tra finestre separate)
+    // Legge continuamente lo stato e il video da IndexedDB (condiviso tra finestre Safari)
     setInterval(function() {
-      try {
-        const saved = localStorage.getItem('jazzmagic_dual_state');
-        if (saved) aggiornaStatoRicevitore(JSON.parse(saved));
-      } catch (e) {}
-    }, 120);
+      leggiStatoDaDb(applicaRecordEsteso);
+    }, 150);
 
     return;
   }
@@ -272,7 +234,7 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: nasconde il video locale sull'iPad e allarga il PDF */
+    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE */
     'body.dual-screen-active .divisore { display: none !important; }',
     'body.dual-screen-active .media-box { min-height: 54px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; }',
     'body.dual-screen-active .media-box video, body.dual-screen-active .media-box #ytContainer, body.dual-screen-active .media-box #placeholderMedia { display: none !important; }',
@@ -726,9 +688,10 @@
     }
   });
 
-  // --- PERSISTENZA LOCALE INDEXEDDB + SALVATAGGIO FILE VIDEO PER SCHERMO ESTESO ---
+  // --- PERSISTENZA LOCALE INDEXEDDB + TRACCIAMENTO FILE VIDEO ATTIVO ---
   let dbLocale = null;
-  let currentLocalFileTs = 0;
+  let activeLocalVideoBlob = null;
+  let activeLocalVideoId = '';
 
   if (window.indexedDB) {
     const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
@@ -758,8 +721,8 @@
         for (const r of (ev.target.result || [])) {
           if (r.k === 'm' && r.b && typeof caricaMediaHtml5 === 'function') {
             const fl = new File([r.b], r.n, { type: r.b.type });
-            currentLocalFileTs = Date.now();
-            salvaFileVideoEstesoInDb(fl, r.n);
+            activeLocalVideoBlob = fl;
+            activeLocalVideoId = r.n + '_' + Date.now();
             caricaMediaHtml5(URL.createObjectURL(fl), r.n, false);
             caricaPresetBrano(r.n);
           }
@@ -788,13 +751,14 @@
     inpMedia.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
       if (f) {
-        currentLocalFileTs = Date.now();
-        salvaFileVideoEstesoInDb(f, f.name);
+        activeLocalVideoBlob = f;
+        activeLocalVideoId = f.name + '_' + Date.now();
         if (dbLocale) {
           dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'm', n: f.name, b: f });
           setTimeout(salvaLibreriaSuDb, 200);
         }
         setTimeout(function() { caricaPresetBrano(f.name); }, 100);
+        if (dualModeAttivo) inviaStatoAlRicevitore(true, true);
       }
     });
   }
@@ -819,8 +783,9 @@
         const nomeCliccato = nomeEl ? (nomeEl.title || nomeEl.textContent) : '';
         const fileTrovato = filesMediaLocali.find(f => f.name === nomeCliccato);
         if (fileTrovato) {
-          currentLocalFileTs = Date.now();
-          salvaFileVideoEstesoInDb(fileTrovato, fileTrovato.name);
+          activeLocalVideoBlob = fileTrovato;
+          activeLocalVideoId = fileTrovato.name + '_' + Date.now();
+          if (dualModeAttivo) inviaStatoAlRicevitore(true, true);
         }
       }
       setTimeout(function() {
@@ -836,8 +801,9 @@
         if (typeof currentMediaName !== 'undefined' && currentMediaName && typeof filesMediaLocali !== 'undefined') {
           const fileTrovato = filesMediaLocali.find(f => f.name === currentMediaName);
           if (fileTrovato) {
-            currentLocalFileTs = Date.now();
-            salvaFileVideoEstesoInDb(fileTrovato, fileTrovato.name);
+            activeLocalVideoBlob = fileTrovato;
+            activeLocalVideoId = fileTrovato.name + '_' + Date.now();
+            if (dualModeAttivo) inviaStatoAlRicevitore(true, true);
           }
           caricaPresetBrano(currentMediaName);
         }
@@ -846,73 +812,100 @@
   }
 
   // =========================================================================
-  // DOPPIO SCHERMO CON BROADCASTCHANNEL + INDEXEDDB + LOCALSTORAGE POLLING
+  // DOPPIO SCHERMO CON TRASFERIMENTO DIRETTAMENTE SU INDEXEDDB CONDIVISO
   // =========================================================================
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   const mediaBox = pannelloSx ? pannelloSx.querySelector('.media-box') : null;
 
-  const bcSender = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
   let dualModeAttivo = false;
   let syncBroadcastTimer = null;
   let btnDualScreen = null;
   let lastYtTimeSent = -1;
+  let ultimoMediaIdInviato = '';
 
   const placeholderEsterno = document.createElement('div');
   placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:12px;line-height:1.4';
   placeholderEsterno.innerHTML = '🖥️ <strong>Video inviato allo Schermo Esteso</strong><br><span style="color:var(--text-muted);font-size:0.72rem;">Usa i controlli qui sotto (Play/Pausa, Loop, Velocità, Intonazione) per comandarlo.</span>';
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
-  function inviaStatoAlRicevitore(forzaSeek) {
-    let payload = { type: 'none', src: '', time: 0, playing: false, rate: 1, seek: !!forzaSeek };
+  function inviaStatoAlRicevitore(forzaSeek, forzaBlob) {
+    if (typeof modalitaMedia === 'undefined') return;
 
-    if (typeof modalitaMedia !== 'undefined') {
-      if (modalitaMedia === 'local' && videoPlayer && videoPlayer.src) {
-        payload = {
-          type: 'local_db',
-          name: (typeof currentMediaName !== 'undefined') ? currentMediaName : 'video.mp4',
-          ts: currentLocalFileTs,
-          time: videoPlayer.currentTime || 0,
-          playing: !videoPlayer.paused && !videoPlayer.ended,
-          rate: videoPlayer.playbackRate || 1,
-          seek: !!forzaSeek
-        };
-      } else if (modalitaMedia === 'url' && videoPlayer && videoPlayer.src) {
-        payload = {
-          type: 'video',
-          src: videoPlayer.src,
-          time: videoPlayer.currentTime || 0,
-          playing: !videoPlayer.paused && !videoPlayer.ended,
-          rate: videoPlayer.playbackRate || 1,
-          seek: !!forzaSeek
-        };
-      } else if (modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
-        const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
-        const ytId = ytMatch ? ytMatch[1] : null;
-        if (ytId) {
-          const curT = (typeof getTempoCorrente === 'function') ? getTempoCorrente() : 0;
-          const isPlay = (typeof isInRiproduzione === 'function') ? isInRiproduzione() : false;
-          const rate = (typeof ytPlayer !== 'undefined' && ytPlayer && ytPlayer.getPlaybackRate) ? ytPlayer.getPlaybackRate() : 1;
-          const salto = forzaSeek || (lastYtTimeSent >= 0 && Math.abs(curT - lastYtTimeSent) > 1.2);
-          lastYtTimeSent = curT;
-          payload = {
-            type: 'youtube',
-            src: ytId,
-            time: curT,
-            playing: isPlay,
-            rate: rate,
-            seek: salto
-          };
+    if (modalitaMedia === 'local' && videoPlayer && videoPlayer.src) {
+      // Recupera il File/Blob se non era ancora in memoria
+      if (!activeLocalVideoBlob && typeof currentMediaName !== 'undefined' && typeof filesMediaLocali !== 'undefined') {
+        const fTrovato = filesMediaLocali.find(f => f.name === currentMediaName);
+        if (fTrovato) {
+          activeLocalVideoBlob = fTrovato;
+          activeLocalVideoId = fTrovato.name + '_' + Date.now();
         }
       }
-    }
 
-    if (bcSender) bcSender.postMessage(payload);
-    try { localStorage.setItem('jazzmagic_dual_state', JSON.stringify(payload)); } catch (e) {}
+      const deveInviareBlob = forzaBlob || (activeLocalVideoId !== ultimoMediaIdInviato);
+      if (deveInviareBlob && activeLocalVideoBlob) {
+        ultimoMediaIdInviato = activeLocalVideoId;
+        scriviStatoSuDb({
+          id: 'current',
+          active: true,
+          type: 'local_blob',
+          name: (typeof currentMediaName !== 'undefined') ? currentMediaName : 'video.mp4',
+          mediaId: activeLocalVideoId,
+          blob: activeLocalVideoBlob,
+          time: videoPlayer.currentTime || 0,
+          playing: !videoPlayer.paused && !videoPlayer.ended,
+          rate: videoPlayer.playbackRate || 1,
+          seek: !!forzaSeek
+        });
+      } else {
+        // Aggiorna solo tempo/play/pausa senza riscrivere ogni volta il file video su disco
+        leggiStatoDaDb(function(esistente) {
+          if (!esistente) return;
+          esistente.active = true;
+          esistente.time = videoPlayer.currentTime || 0;
+          esistente.playing = !videoPlayer.paused && !videoPlayer.ended;
+          esistente.rate = videoPlayer.playbackRate || 1;
+          esistente.seek = !!forzaSeek;
+          scriviStatoSuDb(esistente);
+        });
+      }
+    } else if (modalitaMedia === 'url' && videoPlayer && videoPlayer.src) {
+      scriviStatoSuDb({
+        id: 'current',
+        active: true,
+        type: 'url_video',
+        src: videoPlayer.src,
+        time: videoPlayer.currentTime || 0,
+        playing: !videoPlayer.paused && !videoPlayer.ended,
+        rate: videoPlayer.playbackRate || 1,
+        seek: !!forzaSeek
+      });
+    } else if (modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
+      const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
+      const ytId = ytMatch ? ytMatch[1] : null;
+      if (ytId) {
+        const curT = (typeof getTempoCorrente === 'function') ? getTempoCorrente() : 0;
+        const isPlay = (typeof isInRiproduzione === 'function') ? isInRiproduzione() : false;
+        const rate = (typeof ytPlayer !== 'undefined' && ytPlayer && ytPlayer.getPlaybackRate) ? ytPlayer.getPlaybackRate() : 1;
+        const salto = forzaSeek || (lastYtTimeSent >= 0 && Math.abs(curT - lastYtTimeSent) > 1.2);
+        lastYtTimeSent = curT;
+        scriviStatoSuDb({
+          id: 'current',
+          active: true,
+          type: 'youtube',
+          src: ytId,
+          time: curT,
+          playing: isPlay,
+          rate: rate,
+          seek: salto
+        });
+      }
+    }
   }
 
   function disattivaDualMode() {
     dualModeAttivo = false;
+    ultimoMediaIdInviato = '';
     if (syncBroadcastTimer) {
       clearInterval(syncBroadcastTimer);
       syncBroadcastTimer = null;
@@ -923,9 +916,7 @@
       btnDualScreen.classList.remove('btn-green');
       btnDualScreen.textContent = '🖥️ Schermo Esteso';
     }
-    const closeMsg = { type: 'close' };
-    if (bcSender) bcSender.postMessage(closeMsg);
-    try { localStorage.setItem('jazzmagic_dual_state', JSON.stringify(closeMsg)); } catch (e) {}
+    scriviStatoSuDb({ id: 'current', active: false });
   }
 
   function attivaDualMode() {
@@ -934,15 +925,8 @@
       return;
     }
 
-    if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'local' && typeof currentMediaName !== 'undefined' && typeof filesMediaLocali !== 'undefined') {
-      const fLoc = filesMediaLocali.find(f => f.name === currentMediaName);
-      if (fLoc) {
-        currentLocalFileTs = Date.now();
-        salvaFileVideoEstesoInDb(fLoc, fLoc.name);
-      }
-    }
-
     dualModeAttivo = true;
+    ultimoMediaIdInviato = '';
     placeholderEsterno.style.display = 'block';
     document.body.classList.add('dual-screen-active');
 
@@ -955,18 +939,10 @@
       try { ytPlayer.mute(); } catch (e) {}
     }
 
-    setTimeout(function() { inviaStatoAlRicevitore(true); }, 180);
+    inviaStatoAlRicevitore(true, true);
     syncBroadcastTimer = setInterval(function() {
-      inviaStatoAlRicevitore(false);
-    }, 120);
-  }
-
-  if (bcSender) {
-    bcSender.onmessage = function(ev) {
-      if (ev.data && ev.data.type === 'receiver_ready') {
-        inviaStatoAlRicevitore(true);
-      }
-    };
+      inviaStatoAlRicevitore(false, false);
+    }, 180);
   }
 
   if (headerMedia && controlsBox) {
@@ -1000,6 +976,7 @@
     btnAzzera.addEventListener('click', function() {
       stopTunerNote();
       stopMetronomo();
+      scriviStatoSuDb({ id: 'current', active: false });
       if (dbLocale) {
         const tx = dbLocale.transaction(['files', 'session'], 'readwrite');
         tx.objectStore('files').clear();
