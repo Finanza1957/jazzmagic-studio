@@ -553,7 +553,7 @@
     });
   }
 
-  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (SCHERMO ESTESO) ---
+  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (OTTIMIZZATO IPADOS + DESKTOP) ---
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   const mediaBox = pannelloSx ? pannelloSx.querySelector('.media-box') : null;
@@ -564,10 +564,11 @@
   let extVideoWin = null;
   let extVideoCheckTimer = null;
   let btnDualScreen = null;
+  let syncVideoTimer = null;
 
   const placeholderEsterno = document.createElement('div');
   placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:10px;line-height:1.4';
-  placeholderEsterno.innerHTML = '🖥️ <strong>Video attivo sullo schermo esteso</strong><br>Orientamento video bloccato su orizzontale';
+  placeholderEsterno.innerHTML = '🖥️ <strong>Video attivo sullo schermo esteso</strong><br>Usa i controlli qui sotto (Play/Pausa, Loop, Velocità) per comandarlo';
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
   function rientraVideoDaSchermoEsteso() {
@@ -575,6 +576,16 @@
       clearInterval(extVideoCheckTimer);
       extVideoCheckTimer = null;
     }
+    if (syncVideoTimer) {
+      clearInterval(syncVideoTimer);
+      syncVideoTimer = null;
+    }
+
+    // Ripristina audio sul player principale
+    if (videoPlayer) {
+      videoPlayer.muted = false;
+    }
+
     if (mediaBox) {
       if (videoPlayer && videoPlayer.parentNode !== mediaBox) mediaBox.appendChild(videoPlayer);
       if (ytContainerEl && ytContainerEl.parentNode !== mediaBox) mediaBox.appendChild(ytContainerEl);
@@ -606,7 +617,7 @@
     const popup = window.open('', 'JazzmagicVideoExtended', winFeatures);
 
     if (!popup) {
-      alert('Il browser ha bloccato la finestra del secondo schermo. Consenti i pop-up per questo sito nelle impostazioni di Safari/Chrome.');
+      alert('Safari/Browser ha bloccato la finestra del secondo schermo. Consenti i pop-up per questo sito nelle impostazioni.');
       return;
     }
 
@@ -617,7 +628,8 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <title>Jazzmagic 1.4 - Schermo Esteso Video</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jazzmagic 1.4 - Video Esteso</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -670,37 +682,132 @@
       flex-direction: column;
       gap: 10px;
     }
-    .ext-hint {
+    .ext-bar {
       position: fixed;
       top: 10px;
       right: 12px;
-      background: rgba(20, 20, 25, 0.78);
-      color: #eab308;
-      border: 1px solid #383842;
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      opacity: 0.85;
-      transition: opacity 0.4s;
-      pointer-events: none;
+      display: flex;
+      gap: 8px;
+      align-items: center;
       z-index: 999;
     }
-    body:hover .ext-hint { opacity: 0.95; }
+    .ext-hint {
+      background: rgba(20, 20, 25, 0.85);
+      color: #eab308;
+      border: 1px solid #383842;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      pointer-events: none;
+    }
+    .btn-back {
+      background: #ef4444;
+      color: #fff;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <div class="ext-hint">🎸 Schermo Esteso (Orizzontale Bloccato) — Trascina sul monitor esterno</div>
+  <div class="ext-bar">
+    <div class="ext-hint">🎸 Trascina sul monitor esterno (Orizzontale bloccato)</div>
+    <button type="button" class="btn-back" id="btnExtClose">✕ Chiudi Esteso</button>
+  </div>
   <div id="extStage"></div>
 </body>
 </html>`);
     doc.close();
 
+    const btnExtClose = doc.getElementById('btnExtClose');
+    if (btnExtClose) {
+      btnExtClose.addEventListener('click', rientraVideoDaSchermoEsteso);
+    }
+
     const extStage = doc.getElementById('extStage');
-    if (extStage) {
-      if (placeholderMediaEl) extStage.appendChild(placeholderMediaEl);
-      if (videoPlayer) extStage.appendChild(videoPlayer);
-      if (ytContainerEl) extStage.appendChild(ytContainerEl);
-      if (ytErrorBoxEl) extStage.appendChild(ytErrorBoxEl);
+
+    // SU IPADOS / SAFARI: spostare un <video> attivo o un <iframe> YouTube tra due finestre ne blocca il rendering/WebKit.
+    // Soluzione: cloniamo il video sincronizzato sul secondo schermo mentre l'originale su iPad continua a gestire audio, pitch, loop e sync PDF!
+    if (typeof modalitaMedia !== 'undefined' && (modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
+      const extVid = doc.createElement('video');
+      extVid.src = videoPlayer.src;
+      extVid.playsInline = true;
+      extVid.muted = true; // L'audio (con eventuale cambio intonazione) esce pulito dal motore principale
+      extVid.currentTime = videoPlayer.currentTime || 0;
+      extVid.playbackRate = videoPlayer.playbackRate || 1;
+      extStage.appendChild(extVid);
+
+      if (!videoPlayer.paused) {
+        extVid.play().catch(function() {});
+      }
+
+      // Sincronizzazione continua istantanea (play, pausa, seek, loop A-B, velocità)
+      syncVideoTimer = setInterval(function() {
+        if (!extVideoWin || extVideoWin.closed) return;
+        if (extVid.src !== videoPlayer.src) {
+          extVid.src = videoPlayer.src;
+        }
+        if (Math.abs(extVid.playbackRate - videoPlayer.playbackRate) > 0.01) {
+          extVid.playbackRate = videoPlayer.playbackRate;
+        }
+        if (Math.abs(extVid.currentTime - videoPlayer.currentTime) > 0.15) {
+          extVid.currentTime = videoPlayer.currentTime;
+        }
+        if (videoPlayer.paused && !extVid.paused) {
+          extVid.pause();
+        } else if (!videoPlayer.paused && extVid.paused) {
+          extVid.play().catch(function() {});
+        }
+      }, 100);
+
+    } else if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
+      // Per YouTube creiamo un player dedicato nella finestra esterna sincronizzato con i comandi dell'iPad
+      const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
+      const ytId = ytMatch ? ytMatch[1] : null;
+      if (ytId) {
+        const ytIframe = doc.createElement('iframe');
+        const startSec = (typeof getTempoCorrente === 'function') ? Math.floor(getTempoCorrente()) : 0;
+        const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+        ytIframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&start=${startSec}${originParam}`;
+        ytIframe.allow = 'autoplay; fullscreen; encrypted-media';
+        ytIframe.allowFullscreen = true;
+        extStage.appendChild(ytIframe);
+
+        // Muta il player YouTube sull'iPad per evitare doppio audio e sincronizza i comandi via postMessage
+        if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.mute === 'function') {
+          try { ytPlayer.mute(); } catch (e) {}
+        }
+
+        let lastYtState = -1;
+        let lastYtTime = -1;
+        syncVideoTimer = setInterval(function() {
+          if (!extVideoWin || extVideoWin.closed || !ytIframe.contentWindow) return;
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+            const st = ytPlayer.getPlayerState();
+            const curT = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+            const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
+
+            if (st !== lastYtState) {
+              lastYtState = st;
+              const cmd = (st === 1) ? 'playVideo' : 'pauseVideo';
+              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
+            }
+            if (lastYtTime >= 0 && Math.abs(curT - lastYtTime) > 1.2) {
+              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [curT, true] }), '*');
+            }
+            ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }), '*');
+            lastYtTime = curT;
+          }
+        }, 250);
+      }
+    } else {
+      const msgEmpty = doc.createElement('div');
+      msgEmpty.className = 'placeholder';
+      msgEmpty.textContent = 'Carica prima un video o un link YouTube sull\'iPad, poi premi Schermo Esteso.';
+      extStage.appendChild(msgEmpty);
     }
 
     placeholderEsterno.style.display = 'block';
