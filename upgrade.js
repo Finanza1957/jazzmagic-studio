@@ -553,13 +553,10 @@
     });
   }
 
-  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (OTTIMIZZATO IPADOS + DESKTOP) ---
+  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (IPADOS + DESKTOP) ---
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   const mediaBox = pannelloSx ? pannelloSx.querySelector('.media-box') : null;
-  const ytContainerEl = document.getElementById('ytContainer');
-  const ytErrorBoxEl = document.getElementById('ytErrorBox');
-  const placeholderMediaEl = document.getElementById('placeholderMedia');
 
   let extVideoWin = null;
   let extVideoCheckTimer = null;
@@ -581,17 +578,10 @@
       syncVideoTimer = null;
     }
 
-    // Ripristina audio sul player principale
     if (videoPlayer) {
       videoPlayer.muted = false;
     }
 
-    if (mediaBox) {
-      if (videoPlayer && videoPlayer.parentNode !== mediaBox) mediaBox.appendChild(videoPlayer);
-      if (ytContainerEl && ytContainerEl.parentNode !== mediaBox) mediaBox.appendChild(ytContainerEl);
-      if (ytErrorBoxEl && ytErrorBoxEl.parentNode !== mediaBox) mediaBox.appendChild(ytErrorBoxEl);
-      if (placeholderMediaEl && placeholderMediaEl.parentNode !== mediaBox) mediaBox.appendChild(placeholderMediaEl);
-    }
     placeholderEsterno.style.display = 'none';
     document.body.classList.remove('dual-screen-active');
 
@@ -612,19 +602,31 @@
       return;
     }
 
+    // SU IPADOS / SAFARI: aprire un URL reale con parametro '?extvideo=1' invece di window.open('')
+    // forza iPadOS a creare una FINESTRA SAFARI INDIPENDENTE (invece di una scheda che copre la suite!).
+    // Così puoi spostare la finestra video sul monitor esterno mantenendo la suite + PDF aperta sull'iPad!
+    const extUrl = new URL(window.location.href);
+    extUrl.searchParams.set('extvideo', '1');
+    extUrl.searchParams.set('v', '1.4');
+
     const leftPos = (window.screen && window.screen.availWidth) ? window.screen.availWidth : 100;
-    const winFeatures = `popup=yes,width=1280,height=720,left=${leftPos},top=40,resizable=yes`;
-    const popup = window.open('', 'JazzmagicVideoExtended', winFeatures);
+    const winFeatures = `width=1280,height=720,left=${leftPos},top=40,resizable=yes`;
+    const popup = window.open(extUrl.toString(), 'JazzmagicVideoExtended', winFeatures);
 
     if (!popup) {
-      alert('Safari/Browser ha bloccato la finestra del secondo schermo. Consenti i pop-up per questo sito nelle impostazioni.');
+      alert('Safari ha bloccato l\'apertura della finestra video. Consenti i pop-up per questo sito nelle impostazioni di Safari.');
       return;
     }
 
     extVideoWin = popup;
-    const doc = popup.document;
-    doc.open();
-    doc.write(`<!DOCTYPE html>
+
+    const avviaConnessioneEstesa = function() {
+      if (!extVideoWin || extVideoWin.closed) return;
+      const doc = extVideoWin.document;
+      if (!doc || !doc.body) return;
+
+      doc.open();
+      doc.write(`<!DOCTYPE html>
 <html lang="it">
 <head>
   <meta charset="UTF-8">
@@ -660,11 +662,7 @@
       object-fit: contain;
       background: #000;
     }
-    #ytContainer {
-      width: 100% !important;
-      height: 100% !important;
-    }
-    #ytContainer iframe {
+    iframe {
       width: 100% !important;
       height: 100% !important;
       border: none;
@@ -674,13 +672,6 @@
       font-size: 1.1rem;
       text-align: center;
       padding: 20px;
-    }
-    .yt-error-box {
-      color: #fca5a5;
-      text-align: center;
-      padding: 20px;
-      flex-direction: column;
-      gap: 10px;
     }
     .ext-bar {
       position: fixed;
@@ -714,101 +705,106 @@
 </head>
 <body>
   <div class="ext-bar">
-    <div class="ext-hint">🎸 Trascina sul monitor esterno (Orizzontale bloccato)</div>
-    <button type="button" class="btn-back" id="btnExtClose">✕ Chiudi Esteso</button>
+    <div class="ext-hint">🎸 Tocca ••• in alto -> Sposta su schermo (Orizzontale bloccato)</div>
+    <button type="button" class="btn-back" id="btnExtClose">✕ Chiudi</button>
   </div>
   <div id="extStage"></div>
 </body>
 </html>`);
-    doc.close();
+      doc.close();
 
-    const btnExtClose = doc.getElementById('btnExtClose');
-    if (btnExtClose) {
-      btnExtClose.addEventListener('click', rientraVideoDaSchermoEsteso);
-    }
-
-    const extStage = doc.getElementById('extStage');
-
-    // SU IPADOS / SAFARI: spostare un <video> attivo o un <iframe> YouTube tra due finestre ne blocca il rendering/WebKit.
-    // Soluzione: cloniamo il video sincronizzato sul secondo schermo mentre l'originale su iPad continua a gestire audio, pitch, loop e sync PDF!
-    if (typeof modalitaMedia !== 'undefined' && (modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
-      const extVid = doc.createElement('video');
-      extVid.src = videoPlayer.src;
-      extVid.playsInline = true;
-      extVid.muted = true; // L'audio (con eventuale cambio intonazione) esce pulito dal motore principale
-      extVid.currentTime = videoPlayer.currentTime || 0;
-      extVid.playbackRate = videoPlayer.playbackRate || 1;
-      extStage.appendChild(extVid);
-
-      if (!videoPlayer.paused) {
-        extVid.play().catch(function() {});
+      const btnExtClose = doc.getElementById('btnExtClose');
+      if (btnExtClose) {
+        btnExtClose.addEventListener('click', rientraVideoDaSchermoEsteso);
       }
 
-      // Sincronizzazione continua istantanea (play, pausa, seek, loop A-B, velocità)
-      syncVideoTimer = setInterval(function() {
-        if (!extVideoWin || extVideoWin.closed) return;
-        if (extVid.src !== videoPlayer.src) {
-          extVid.src = videoPlayer.src;
-        }
-        if (Math.abs(extVid.playbackRate - videoPlayer.playbackRate) > 0.01) {
-          extVid.playbackRate = videoPlayer.playbackRate;
-        }
-        if (Math.abs(extVid.currentTime - videoPlayer.currentTime) > 0.15) {
-          extVid.currentTime = videoPlayer.currentTime;
-        }
-        if (videoPlayer.paused && !extVid.paused) {
-          extVid.pause();
-        } else if (!videoPlayer.paused && extVid.paused) {
+      const extStage = doc.getElementById('extStage');
+
+      if (typeof modalitaMedia !== 'undefined' && (modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
+        const extVid = doc.createElement('video');
+        extVid.src = videoPlayer.src;
+        extVid.playsInline = true;
+        extVid.muted = true;
+        extVid.currentTime = videoPlayer.currentTime || 0;
+        extVid.playbackRate = videoPlayer.playbackRate || 1;
+        extStage.appendChild(extVid);
+
+        if (!videoPlayer.paused) {
           extVid.play().catch(function() {});
         }
-      }, 100);
 
-    } else if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
-      // Per YouTube creiamo un player dedicato nella finestra esterna sincronizzato con i comandi dell'iPad
-      const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
-      const ytId = ytMatch ? ytMatch[1] : null;
-      if (ytId) {
-        const ytIframe = doc.createElement('iframe');
-        const startSec = (typeof getTempoCorrente === 'function') ? Math.floor(getTempoCorrente()) : 0;
-        const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
-        ytIframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&start=${startSec}${originParam}`;
-        ytIframe.allow = 'autoplay; fullscreen; encrypted-media';
-        ytIframe.allowFullscreen = true;
-        extStage.appendChild(ytIframe);
-
-        // Muta il player YouTube sull'iPad per evitare doppio audio e sincronizza i comandi via postMessage
-        if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.mute === 'function') {
-          try { ytPlayer.mute(); } catch (e) {}
-        }
-
-        let lastYtState = -1;
-        let lastYtTime = -1;
         syncVideoTimer = setInterval(function() {
-          if (!extVideoWin || extVideoWin.closed || !ytIframe.contentWindow) return;
-          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
-            const st = ytPlayer.getPlayerState();
-            const curT = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-            const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
-
-            if (st !== lastYtState) {
-              lastYtState = st;
-              const cmd = (st === 1) ? 'playVideo' : 'pauseVideo';
-              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
-            }
-            if (lastYtTime >= 0 && Math.abs(curT - lastYtTime) > 1.2) {
-              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [curT, true] }), '*');
-            }
-            ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }), '*');
-            lastYtTime = curT;
+          if (!extVideoWin || extVideoWin.closed) return;
+          if (extVid.src !== videoPlayer.src) {
+            extVid.src = videoPlayer.src;
           }
-        }, 250);
+          if (Math.abs(extVid.playbackRate - videoPlayer.playbackRate) > 0.01) {
+            extVid.playbackRate = videoPlayer.playbackRate;
+          }
+          if (Math.abs(extVid.currentTime - videoPlayer.currentTime) > 0.15) {
+            extVid.currentTime = videoPlayer.currentTime;
+          }
+          if (videoPlayer.paused && !extVid.paused) {
+            extVid.pause();
+          } else if (!videoPlayer.paused && extVid.paused) {
+            extVid.play().catch(function() {});
+          }
+        }, 100);
+
+      } else if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
+        const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
+        const ytId = ytMatch ? ytMatch[1] : null;
+        if (ytId) {
+          const ytIframe = doc.createElement('iframe');
+          const startSec = (typeof getTempoCorrente === 'function') ? Math.floor(getTempoCorrente()) : 0;
+          const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+          ytIframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&start=${startSec}${originParam}`;
+          ytIframe.allow = 'autoplay; fullscreen; encrypted-media';
+          ytIframe.allowFullscreen = true;
+          extStage.appendChild(ytIframe);
+
+          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.mute === 'function') {
+            try { ytPlayer.mute(); } catch (e) {}
+          }
+
+          let lastYtState = -1;
+          let lastYtTime = -1;
+          syncVideoTimer = setInterval(function() {
+            if (!extVideoWin || extVideoWin.closed || !ytIframe.contentWindow) return;
+            if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+              const st = ytPlayer.getPlayerState();
+              const curT = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+              const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
+
+              if (st !== lastYtState) {
+                lastYtState = st;
+                const cmd = (st === 1) ? 'playVideo' : 'pauseVideo';
+                ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
+              }
+              if (lastYtTime >= 0 && Math.abs(curT - lastYtTime) > 1.2) {
+                ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [curT, true] }), '*');
+              }
+              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }), '*');
+              lastYtTime = curT;
+            }
+          }, 250);
+        }
+      } else {
+        const msgEmpty = doc.createElement('div');
+        msgEmpty.className = 'placeholder';
+        msgEmpty.textContent = 'Carica prima un video o un link YouTube sull\'iPad, poi premi Schermo Esteso.';
+        extStage.appendChild(msgEmpty);
       }
-    } else {
-      const msgEmpty = doc.createElement('div');
-      msgEmpty.className = 'placeholder';
-      msgEmpty.textContent = 'Carica prima un video o un link YouTube sull\'iPad, poi premi Schermo Esteso.';
-      extStage.appendChild(msgEmpty);
-    }
+
+      extVideoWin.addEventListener('beforeunload', rientraVideoDaSchermoEsteso);
+    };
+
+    popup.addEventListener('load', avviaConnessioneEstesa);
+    setTimeout(function() {
+      try {
+        if (popup.document && popup.document.readyState === 'complete') avviaConnessioneEstesa();
+      } catch (e) {}
+    }, 350);
 
     placeholderEsterno.style.display = 'block';
     document.body.classList.add('dual-screen-active');
@@ -818,7 +814,6 @@
       btnDualScreen.textContent = '🖥️ Riporta Video Qui';
     }
 
-    popup.addEventListener('beforeunload', rientraVideoDaSchermoEsteso);
     extVideoCheckTimer = setInterval(function() {
       if (!extVideoWin || extVideoWin.closed) {
         rientraVideoDaSchermoEsteso();
