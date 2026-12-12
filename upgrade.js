@@ -1,4 +1,129 @@
 (function() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const isRicevitoreEsteso = urlParams.get('extvideo') === '1';
+
+  // =========================================================================
+  // MODALITÀ 1: FINESTRA RICEVITORE SUL MONITOR ESTESO (?extvideo=1)
+  // =========================================================================
+  if (isRicevitoreEsteso) {
+    document.title = 'Jazzmagic 1.4 - Video Esteso';
+    document.body.innerHTML = '';
+    document.body.style.cssText = 'margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
+
+    const styleExt = document.createElement('style');
+    styleExt.textContent = [
+      '#extStage { width:100vw; height:100vh; max-width:177.78vh; max-height:56.25vw; background:#050507; display:flex; align-items:center; justify-content:center; position:relative; }',
+      'video, iframe { width:100% !important; height:100% !important; border:none; object-fit:contain; background:#000; }',
+      '.ext-msg { color:#e4e4e7; font-size:1.1rem; text-align:center; padding:24px; line-height:1.5; }',
+      '.ext-badge { position:fixed; top:10px; right:12px; background:rgba(20,20,25,0.85); color:#eab308; border:1px solid #383842; padding:6px 12px; border-radius:6px; font-size:0.78rem; z-index:999; pointer-events:none; }'
+    ].join('');
+    document.head.appendChild(styleExt);
+
+    const badge = document.createElement('div');
+    badge.className = 'ext-badge';
+    badge.textContent = '🎸 Monitor Esteso Video (Orizzontale Bloccato)';
+    document.body.appendChild(badge);
+
+    const stage = document.createElement('div');
+    stage.id = 'extStage';
+    stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso Prontissimo!</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Torna sulla finestra principale dell\'iPad e premi <b>Play</b> su un video o su YouTube.</span></div>';
+    document.body.appendChild(stage);
+
+    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
+    let extVid = null;
+    let extYt = null;
+    let currentExtSrc = '';
+    let currentExtType = 'none';
+
+    function aggiornaStatoRicevitore(data) {
+      if (!data) return;
+
+      if (data.type === 'close') {
+        try { window.close(); } catch (e) {}
+        return;
+      }
+
+      if (data.type === 'none' || !data.src) {
+        if (currentExtType !== 'none') {
+          currentExtType = 'none';
+          currentExtSrc = '';
+          extVid = null;
+          extYt = null;
+          stage.innerHTML = '<div class="ext-msg">🖥️ <strong>In attesa del video dall\'iPad...</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Carica un video o un link YouTube nella suite principale.</span></div>';
+        }
+        return;
+      }
+
+      if (data.type === 'video') {
+        if (currentExtType !== 'video' || currentExtSrc !== data.src) {
+          currentExtType = 'video';
+          currentExtSrc = data.src;
+          extYt = null;
+          stage.innerHTML = '';
+          extVid = document.createElement('video');
+          extVid.src = data.src;
+          extVid.playsInline = true;
+          extVid.muted = true; // L'audio esce pulito dall'iPad con pitch/velocità
+          extVid.controls = false;
+          stage.appendChild(extVid);
+        }
+        if (extVid) {
+          if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
+            extVid.playbackRate = data.rate || 1;
+          }
+          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.2) {
+            extVid.currentTime = data.time || 0;
+          }
+          if (data.playing && extVid.paused) {
+            extVid.play().catch(function() {});
+          } else if (!data.playing && !extVid.paused) {
+            extVid.pause();
+          }
+        }
+      } else if (data.type === 'youtube') {
+        if (currentExtType !== 'youtube' || currentExtSrc !== data.src) {
+          currentExtType = 'youtube';
+          currentExtSrc = data.src;
+          extVid = null;
+          stage.innerHTML = '';
+          extYt = document.createElement('iframe');
+          const startSec = Math.floor(data.time || 0);
+          const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? '&origin=' + encodeURIComponent(window.location.origin) : '';
+          extYt.src = 'https://www.youtube.com/embed/' + data.src + '?autoplay=' + (data.playing ? '1' : '0') + '&rel=0&playsinline=1&enablejsapi=1&start=' + startSec + originParam;
+          extYt.allow = 'autoplay; fullscreen; encrypted-media';
+          extYt.allowFullscreen = true;
+          stage.appendChild(extYt);
+        } else if (extYt && extYt.contentWindow) {
+          const cmd = data.playing ? 'playVideo' : 'pauseVideo';
+          extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
+          if (data.seek) {
+            extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [data.time || 0, true] }), '*');
+          }
+          extYt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [data.rate || 1] }), '*');
+        }
+      }
+    }
+
+    if (bc) {
+      bc.onmessage = function(ev) { aggiornaStatoRicevitore(ev.data); };
+      bc.postMessage({ type: 'receiver_ready' });
+    }
+    window.addEventListener('storage', function(ev) {
+      if (ev.key === 'jazzmagic_dual_state' && ev.newValue) {
+        try { aggiornaStatoRicevitore(JSON.parse(ev.newValue)); } catch (e) {}
+      }
+    });
+    try {
+      const saved = localStorage.getItem('jazzmagic_dual_state');
+      if (saved) aggiornaStatoRicevitore(JSON.parse(saved));
+    } catch (e) {}
+
+    return;
+  }
+
+  // =========================================================================
+  // MODALITÀ 2: SUITE PRINCIPALE (IPAD / COMPUTER) - VERSIONE 1.4
+  // =========================================================================
   document.title = 'Jazzmagic Guitar Studio Suite 1.4';
   const titoloLogin = document.querySelector('.box-login h1');
   if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.4';
@@ -13,7 +138,7 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* LAYOUT DUAL-SCREEN (Video su schermo esteso, PDF e controlli su iPad/Principale) */
+    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE */
     'body.dual-screen-active .divisore { display: none !important; }',
     'body.dual-screen-active .media-box { min-height: 54px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; }',
     'body.dual-screen-active .pannello-sx { width: 34% !important; min-width: 280px !important; }',
@@ -269,7 +394,6 @@
     });
   }
 
-  // Salvataggio automatico dell'intonazione per singolo brano
   const PITCH_TRACKS_KEY = 'jazzmagic_pitch_tracks_v1';
 
   function salvaPresetBrano() {
@@ -368,7 +492,6 @@
   btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
   btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; aggiornaPitch(true); });
 
-  // --- DIAPASON CHITARRA (6 CORDE) ---
   noteBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
       const wasSame = (activeNoteBtn === btn);
@@ -400,7 +523,7 @@
     });
   });
 
-  // --- METRONOMO DI PRECISIONE ---
+  // --- METRONOMO ---
   let metroBpm = 100;
   let metroTimer = null;
   let metroBeat = 0;
@@ -468,7 +591,7 @@
     }
   });
 
-  // --- PERSISTENZA LOCALE INDEXEDDB + RIPRISTINO PRESET BRANO ---
+  // --- PERSISTENZA LOCALE INDEXEDDB ---
   let dbLocale = null;
   if (window.indexedDB) {
     const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
@@ -553,287 +676,129 @@
     });
   }
 
-  // --- PULSANTI HEADER PLAYER & MODALITÀ DOPPIO SCHERMO (IPADOS + DESKTOP) ---
+  // =========================================================================
+  // DOPPIO SCHERMO CON BROADCASTCHANNEL (FUNZIONA CON NUOVA FINESTRA SAFARI)
+  // =========================================================================
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   const mediaBox = pannelloSx ? pannelloSx.querySelector('.media-box') : null;
 
-  let extVideoWin = null;
-  let extVideoCheckTimer = null;
+  const bcSender = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
+  let dualModeAttivo = false;
+  let syncBroadcastTimer = null;
   let btnDualScreen = null;
-  let syncVideoTimer = null;
+  let lastYtTimeSent = -1;
 
   const placeholderEsterno = document.createElement('div');
   placeholderEsterno.style.cssText = 'display:none;color:#60a5fa;font-size:0.78rem;text-align:center;padding:10px;line-height:1.4';
-  placeholderEsterno.innerHTML = '🖥️ <strong>Video attivo sullo schermo esteso</strong><br>Usa i controlli qui sotto (Play/Pausa, Loop, Velocità) per comandarlo';
+  placeholderEsterno.innerHTML = '🖥️ <strong>Modalità Schermo Esteso Attiva</strong><br><span style="color:var(--text-muted);font-size:0.72rem;">Video inviato all\'altra finestra Safari; qui restano PDF e controlli.</span>';
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
-  function rientraVideoDaSchermoEsteso() {
-    if (extVideoCheckTimer) {
-      clearInterval(extVideoCheckTimer);
-      extVideoCheckTimer = null;
-    }
-    if (syncVideoTimer) {
-      clearInterval(syncVideoTimer);
-      syncVideoTimer = null;
+  function inviaStatoAlRicevitore(forzaSeek) {
+    let payload = { type: 'none', src: '', time: 0, playing: false, rate: 1, seek: !!forzaSeek };
+
+    if (typeof modalitaMedia !== 'undefined') {
+      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
+        payload = {
+          type: 'video',
+          src: videoPlayer.src,
+          time: videoPlayer.currentTime || 0,
+          playing: !videoPlayer.paused && !videoPlayer.ended,
+          rate: videoPlayer.playbackRate || 1,
+          seek: !!forzaSeek
+        };
+      } else if (modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
+        const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
+        const ytId = ytMatch ? ytMatch[1] : null;
+        if (ytId) {
+          const curT = (typeof getTempoCorrente === 'function') ? getTempoCorrente() : 0;
+          const isPlay = (typeof isInRiproduzione === 'function') ? isInRiproduzione() : false;
+          const rate = (typeof ytPlayer !== 'undefined' && ytPlayer && ytPlayer.getPlaybackRate) ? ytPlayer.getPlaybackRate() : 1;
+          const salto = forzaSeek || (lastYtTimeSent >= 0 && Math.abs(curT - lastYtTimeSent) > 1.2);
+          lastYtTimeSent = curT;
+          payload = {
+            type: 'youtube',
+            src: ytId,
+            time: curT,
+            playing: isPlay,
+            rate: rate,
+            seek: salto
+          };
+        }
+      }
     }
 
-    if (videoPlayer) {
-      videoPlayer.muted = false;
-    }
+    if (bcSender) bcSender.postMessage(payload);
+    try { localStorage.setItem('jazzmagic_dual_state', JSON.stringify(payload)); } catch (e) {}
+  }
 
+  function disattivaDualMode() {
+    dualModeAttivo = false;
+    if (syncBroadcastTimer) {
+      clearInterval(syncBroadcastTimer);
+      syncBroadcastTimer = null;
+    }
     placeholderEsterno.style.display = 'none';
     document.body.classList.remove('dual-screen-active');
-
-    if (extVideoWin && !extVideoWin.closed) {
-      try { extVideoWin.close(); } catch (e) {}
-    }
-    extVideoWin = null;
-
     if (btnDualScreen) {
       btnDualScreen.classList.remove('btn-green');
       btnDualScreen.textContent = '🖥️ Schermo Esteso';
     }
+    if (bcSender) bcSender.postMessage({ type: 'close' });
   }
 
-  function apriVideoSuSchermoEsteso() {
-    if (extVideoWin && !extVideoWin.closed) {
-      rientraVideoDaSchermoEsteso();
+  function attivaDualMode() {
+    if (dualModeAttivo) {
+      disattivaDualMode();
       return;
     }
 
-    // SU IPADOS / SAFARI: aprire un URL reale con parametro '?extvideo=1' invece di window.open('')
-    // forza iPadOS a creare una FINESTRA SAFARI INDIPENDENTE (invece di una scheda che copre la suite!).
-    // Così puoi spostare la finestra video sul monitor esterno mantenendo la suite + PDF aperta sull'iPad!
-    const extUrl = new URL(window.location.href);
-    extUrl.searchParams.set('extvideo', '1');
-    extUrl.searchParams.set('v', '1.4');
-
-    const leftPos = (window.screen && window.screen.availWidth) ? window.screen.availWidth : 100;
-    const winFeatures = `width=1280,height=720,left=${leftPos},top=40,resizable=yes`;
-    const popup = window.open(extUrl.toString(), 'JazzmagicVideoExtended', winFeatures);
-
-    if (!popup) {
-      alert('Safari ha bloccato l\'apertura della finestra video. Consenti i pop-up per questo sito nelle impostazioni di Safari.');
-      return;
-    }
-
-    extVideoWin = popup;
-
-    const avviaConnessioneEstesa = function() {
-      if (!extVideoWin || extVideoWin.closed) return;
-      const doc = extVideoWin.document;
-      if (!doc || !doc.body) return;
-
-      doc.open();
-      doc.write(`<!DOCTYPE html>
-<html lang="it">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jazzmagic 1.4 - Video Esteso</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      background: #000000;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-    #extStage {
-      width: 100vw;
-      height: 100vh;
-      max-width: 177.78vh;
-      max-height: 56.25vw;
-      background: #050507;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-    video {
-      width: 100% !important;
-      height: 100% !important;
-      max-height: 100% !important;
-      object-fit: contain;
-      background: #000;
-    }
-    iframe {
-      width: 100% !important;
-      height: 100% !important;
-      border: none;
-    }
-    .placeholder {
-      color: #a1a1aa;
-      font-size: 1.1rem;
-      text-align: center;
-      padding: 20px;
-    }
-    .ext-bar {
-      position: fixed;
-      top: 10px;
-      right: 12px;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      z-index: 999;
-    }
-    .ext-hint {
-      background: rgba(20, 20, 25, 0.85);
-      color: #eab308;
-      border: 1px solid #383842;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      pointer-events: none;
-    }
-    .btn-back {
-      background: #ef4444;
-      color: #fff;
-      border: none;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <div class="ext-bar">
-    <div class="ext-hint">🎸 Tocca ••• in alto -> Sposta su schermo (Orizzontale bloccato)</div>
-    <button type="button" class="btn-back" id="btnExtClose">✕ Chiudi</button>
-  </div>
-  <div id="extStage"></div>
-</body>
-</html>`);
-      doc.close();
-
-      const btnExtClose = doc.getElementById('btnExtClose');
-      if (btnExtClose) {
-        btnExtClose.addEventListener('click', rientraVideoDaSchermoEsteso);
-      }
-
-      const extStage = doc.getElementById('extStage');
-
-      if (typeof modalitaMedia !== 'undefined' && (modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
-        const extVid = doc.createElement('video');
-        extVid.src = videoPlayer.src;
-        extVid.playsInline = true;
-        extVid.muted = true;
-        extVid.currentTime = videoPlayer.currentTime || 0;
-        extVid.playbackRate = videoPlayer.playbackRate || 1;
-        extStage.appendChild(extVid);
-
-        if (!videoPlayer.paused) {
-          extVid.play().catch(function() {});
-        }
-
-        syncVideoTimer = setInterval(function() {
-          if (!extVideoWin || extVideoWin.closed) return;
-          if (extVid.src !== videoPlayer.src) {
-            extVid.src = videoPlayer.src;
-          }
-          if (Math.abs(extVid.playbackRate - videoPlayer.playbackRate) > 0.01) {
-            extVid.playbackRate = videoPlayer.playbackRate;
-          }
-          if (Math.abs(extVid.currentTime - videoPlayer.currentTime) > 0.15) {
-            extVid.currentTime = videoPlayer.currentTime;
-          }
-          if (videoPlayer.paused && !extVid.paused) {
-            extVid.pause();
-          } else if (!videoPlayer.paused && extVid.paused) {
-            extVid.play().catch(function() {});
-          }
-        }, 100);
-
-      } else if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube' && typeof currentMediaUrl !== 'undefined' && currentMediaUrl) {
-        const ytMatch = currentMediaUrl.match(/([A-Za-z0-9_-]{11})/);
-        const ytId = ytMatch ? ytMatch[1] : null;
-        if (ytId) {
-          const ytIframe = doc.createElement('iframe');
-          const startSec = (typeof getTempoCorrente === 'function') ? Math.floor(getTempoCorrente()) : 0;
-          const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
-          ytIframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&start=${startSec}${originParam}`;
-          ytIframe.allow = 'autoplay; fullscreen; encrypted-media';
-          ytIframe.allowFullscreen = true;
-          extStage.appendChild(ytIframe);
-
-          if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.mute === 'function') {
-            try { ytPlayer.mute(); } catch (e) {}
-          }
-
-          let lastYtState = -1;
-          let lastYtTime = -1;
-          syncVideoTimer = setInterval(function() {
-            if (!extVideoWin || extVideoWin.closed || !ytIframe.contentWindow) return;
-            if (typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
-              const st = ytPlayer.getPlayerState();
-              const curT = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-              const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
-
-              if (st !== lastYtState) {
-                lastYtState = st;
-                const cmd = (st === 1) ? 'playVideo' : 'pauseVideo';
-                ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
-              }
-              if (lastYtTime >= 0 && Math.abs(curT - lastYtTime) > 1.2) {
-                ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [curT, true] }), '*');
-              }
-              ytIframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }), '*');
-              lastYtTime = curT;
-            }
-          }, 250);
-        }
-      } else {
-        const msgEmpty = doc.createElement('div');
-        msgEmpty.className = 'placeholder';
-        msgEmpty.textContent = 'Carica prima un video o un link YouTube sull\'iPad, poi premi Schermo Esteso.';
-        extStage.appendChild(msgEmpty);
-      }
-
-      extVideoWin.addEventListener('beforeunload', rientraVideoDaSchermoEsteso);
-    };
-
-    popup.addEventListener('load', avviaConnessioneEstesa);
-    setTimeout(function() {
-      try {
-        if (popup.document && popup.document.readyState === 'complete') avviaConnessioneEstesa();
-      } catch (e) {}
-    }, 350);
-
+    dualModeAttivo = true;
     placeholderEsterno.style.display = 'block';
     document.body.classList.add('dual-screen-active');
 
     if (btnDualScreen) {
       btnDualScreen.classList.add('btn-green');
-      btnDualScreen.textContent = '🖥️ Riporta Video Qui';
+      btnDualScreen.textContent = '🖥️ Termina Esteso';
     }
 
-    extVideoCheckTimer = setInterval(function() {
-      if (!extVideoWin || extVideoWin.closed) {
-        rientraVideoDaSchermoEsteso();
-      }
-    }, 500);
+    if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube' && typeof ytPlayer !== 'undefined' && ytPlayer && typeof ytPlayer.mute === 'function') {
+      try { ytPlayer.mute(); } catch (e) {}
+    }
+
+    inviaStatoAlRicevitore(true);
+    syncBroadcastTimer = setInterval(function() {
+      inviaStatoAlRicevitore(false);
+    }, 150);
+
+    const extUrl = new URL(window.location.href);
+    extUrl.searchParams.set('extvideo', '1');
+
+    const w = window.open(extUrl.toString(), 'JazzmagicVideoExt', 'width=1280,height=720');
+    if (!w) {
+      alert(
+        'Modalità Schermo Esteso attivata!\n\n' +
+        'Nell\'altra finestra di Safari sul monitor esterno apri:\n' +
+        extUrl.toString()
+      );
+    }
   }
 
-  window.addEventListener('beforeunload', function() {
-    if (extVideoWin && !extVideoWin.closed) {
-      try { extVideoWin.close(); } catch (e) {}
-    }
-  });
+  if (bcSender) {
+    bcSender.onmessage = function(ev) {
+      if (ev.data && ev.data.type === 'receiver_ready') {
+        inviaStatoAlRicevitore(true);
+      }
+    };
+  }
 
   if (headerMedia && controlsBox) {
     btnDualScreen = document.createElement('button');
     btnDualScreen.type = 'button';
     btnDualScreen.className = 'btn btn-sm';
-    btnDualScreen.title = 'Sposta il video su un secondo schermo esteso mantenendo PDF e controlli qui';
+    btnDualScreen.title = 'Invia il video al secondo schermo mantenendo PDF e controlli sull\'iPad';
     btnDualScreen.textContent = '🖥️ Schermo Esteso';
-    btnDualScreen.addEventListener('click', apriVideoSuSchermoEsteso);
+    btnDualScreen.addEventListener('click', attivaDualMode);
     headerMedia.insertBefore(btnDualScreen, headerMedia.firstChild);
 
     const btnToggleCtrl = document.createElement('button');
