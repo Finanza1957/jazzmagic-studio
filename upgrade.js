@@ -363,7 +363,7 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: nasconde visivamente il video (opacity:0) senza metterlo in display:none così Safari non blocca l'audio/timer */
+    /* LAYOUT DUAL-SCREEN SU IPAD / PRINCIPALE: nasconde visivamente il video senza metterlo in display:none così Safari mantiene attivo l'audio */
     'body.dual-screen-active .divisore { display: none !important; }',
     'body.dual-screen-active .media-box { min-height: 44px !important; max-height: 44px !important; flex: 0 0 auto !important; background: #141419 !important; border-style: dashed !important; overflow: hidden !important; }',
     'body.dual-screen-active .media-box video { width: 1px !important; height: 1px !important; opacity: 0 !important; position: absolute !important; left: -9999px !important; pointer-events: none !important; }',
