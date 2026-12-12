@@ -2,6 +2,47 @@
   const urlParams = new URLSearchParams(window.location.search);
   const isRicevitoreEsteso = urlParams.get('extvideo') === '1';
 
+  // Funzione condivisa per salvare/leggere il file video locale in IndexedDB (condiviso tra tutte le finestre Safari dello stesso sito)
+  function salvaFileVideoEstesoInDb(fileBlob, fileName) {
+    if (!window.indexedDB || !fileBlob) return;
+    try {
+      const req = indexedDB.open('JazzmagicLocalDB_v2', 1);
+      req.onupgradeneeded = function(e) {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('session')) d.createObjectStore('session', { keyPath: 'k' });
+      };
+      req.onsuccess = function(e) {
+        const db = e.target.result;
+        const tx = db.transaction('session', 'readwrite');
+        tx.objectStore('session').put({ k: 'ext_live_video', n: fileName || 'video.mp4', b: fileBlob, ts: Date.now() });
+      };
+    } catch (err) {}
+  }
+
+  function leggiFileVideoEstesoDaDb(callback) {
+    if (!window.indexedDB) return;
+    try {
+      const req = indexedDB.open('JazzmagicLocalDB_v2', 1);
+      req.onupgradeneeded = function(e) {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('session')) d.createObjectStore('session', { keyPath: 'k' });
+      };
+      req.onsuccess = function(e) {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('session')) return;
+        const tx = db.transaction('session', 'readonly');
+        const g = tx.objectStore('session').get('ext_live_video');
+        g.onsuccess = function() {
+          if (g.result && g.result.b) {
+            callback(g.result);
+          }
+        };
+      };
+    } catch (err) {}
+  }
+
   // =========================================================================
   // MODALITÀ 1: FINESTRA RICEVITORE SUL MONITOR ESTESO (?extvideo=1)
   // =========================================================================
@@ -26,46 +67,77 @@
 
     const stage = document.createElement('div');
     stage.id = 'extStage';
-    stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso Prontissimo!</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Torna sulla finestra principale dell\'iPad e premi <b>Play</b> su un video o su YouTube.</span></div>';
+    stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso Prontissimo!</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Torna sulla finestra principale dell\'iPad, tocca <b>Schermo Esteso</b> e premi <b>Play</b>.</span></div>';
     document.body.appendChild(stage);
 
     const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
     let extVid = null;
     let extYt = null;
-    let currentExtSrc = '';
+    let currentExtKey = '';
     let currentExtType = 'none';
+    let lastLocalObjectUrl = null;
+    let loadingLocalFromDb = false;
+
+    function montaVideoElement(urlVideo, data) {
+      extYt = null;
+      stage.innerHTML = '';
+      extVid = document.createElement('video');
+      extVid.src = urlVideo;
+      extVid.playsInline = true;
+      extVid.muted = true; // Audio gestito dalla suite principale con pitch e velocità
+      extVid.controls = false;
+      stage.appendChild(extVid);
+
+      extVid.addEventListener('loadedmetadata', function() {
+        extVid.currentTime = data.time || 0;
+        extVid.playbackRate = data.rate || 1;
+        if (data.playing) extVid.play().catch(function() {});
+      }, { once: true });
+    }
 
     function aggiornaStatoRicevitore(data) {
       if (!data) return;
 
       if (data.type === 'close') {
-        try { window.close(); } catch (e) {}
+        if (lastLocalObjectUrl) {
+          try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
+          lastLocalObjectUrl = null;
+        }
+        currentExtType = 'none';
+        currentExtKey = '';
+        extVid = null;
+        extYt = null;
+        stage.innerHTML = '<div class="ext-msg">🖥️ <strong>Schermo Esteso in pausa</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Premi nuovamente <b>Schermo Esteso</b> sull\'iPad per riattivare il video.</span></div>';
         return;
       }
 
-      if (data.type === 'none' || !data.src) {
+      if (data.type === 'none') {
         if (currentExtType !== 'none') {
           currentExtType = 'none';
-          currentExtSrc = '';
+          currentExtKey = '';
           extVid = null;
           extYt = null;
-          stage.innerHTML = '<div class="ext-msg">🖥️ <strong>In attesa del video dall\'iPad...</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Carica un video o un link YouTube nella suite principale.</span></div>';
+          stage.innerHTML = '<div class="ext-msg">🖥️ <strong>In attesa del video dall\'iPad...</strong><br><span style="color:#a1a1aa;font-size:0.9rem;">Carica un file video locale, un link Aruba o YouTube sull\'iPad.</span></div>';
         }
         return;
       }
 
-      if (data.type === 'video') {
-        if (currentExtType !== 'video' || currentExtSrc !== data.src) {
-          currentExtType = 'video';
-          currentExtSrc = data.src;
-          extYt = null;
-          stage.innerHTML = '';
-          extVid = document.createElement('video');
-          extVid.src = data.src;
-          extVid.playsInline = true;
-          extVid.muted = true; // L'audio esce pulito dall'iPad con pitch/velocità
-          extVid.controls = false;
-          stage.appendChild(extVid);
+      if (data.type === 'local_db') {
+        const key = 'local_db:' + (data.name || '') + ':' + (data.ts || '');
+        if (currentExtType !== 'local_db' || currentExtKey !== key) {
+          if (loadingLocalFromDb) return;
+          loadingLocalFromDb = true;
+          leggiFileVideoEstesoDaDb(function(record) {
+            loadingLocalFromDb = false;
+            currentExtType = 'local_db';
+            currentExtKey = key;
+            if (lastLocalObjectUrl) {
+              try { URL.revokeObjectURL(lastLocalObjectUrl); } catch (e) {}
+            }
+            lastLocalObjectUrl = URL.createObjectURL(record.b);
+            montaVideoElement(lastLocalObjectUrl, data);
+          });
+          return;
         }
         if (extVid) {
           if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
@@ -80,10 +152,31 @@
             extVid.pause();
           }
         }
-      } else if (data.type === 'youtube') {
-        if (currentExtType !== 'youtube' || currentExtSrc !== data.src) {
+      } else if (data.type === 'video' && data.src) {
+        const key = 'video:' + data.src;
+        if (currentExtType !== 'video' || currentExtKey !== key) {
+          currentExtType = 'video';
+          currentExtKey = key;
+          montaVideoElement(data.src, data);
+        }
+        if (extVid) {
+          if (Math.abs(extVid.playbackRate - (data.rate || 1)) > 0.01) {
+            extVid.playbackRate = data.rate || 1;
+          }
+          if (Math.abs(extVid.currentTime - (data.time || 0)) > 0.2) {
+            extVid.currentTime = data.time || 0;
+          }
+          if (data.playing && extVid.paused) {
+            extVid.play().catch(function() {});
+          } else if (!data.playing && !extVid.paused) {
+            extVid.pause();
+          }
+        }
+      } else if (data.type === 'youtube' && data.src) {
+        const key = 'yt:' + data.src;
+        if (currentExtType !== 'youtube' || currentExtKey !== key) {
           currentExtType = 'youtube';
-          currentExtSrc = data.src;
+          currentExtKey = key;
           extVid = null;
           stage.innerHTML = '';
           extYt = document.createElement('iframe');
@@ -591,8 +684,10 @@
     }
   });
 
-  // --- PERSISTENZA LOCALE INDEXEDDB ---
+  // --- PERSISTENZA LOCALE INDEXEDDB + SALVATAGGIO FILE VIDEO PER SCHERMO ESTESO ---
   let dbLocale = null;
+  let currentLocalFileTs = 0;
+
   if (window.indexedDB) {
     const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
     reqDb.onupgradeneeded = function(e) {
@@ -621,6 +716,8 @@
         for (const r of (ev.target.result || [])) {
           if (r.k === 'm' && r.b && typeof caricaMediaHtml5 === 'function') {
             const fl = new File([r.b], r.n, { type: r.b.type });
+            currentLocalFileTs = Date.now();
+            salvaFileVideoEstesoInDb(fl, r.n);
             caricaMediaHtml5(URL.createObjectURL(fl), r.n, false);
             caricaPresetBrano(r.n);
           }
@@ -648,11 +745,15 @@
   if (inpMedia) {
     inpMedia.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
-      if (f && dbLocale) {
-        dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'm', n: f.name, b: f });
-        setTimeout(salvaLibreriaSuDb, 200);
+      if (f) {
+        currentLocalFileTs = Date.now();
+        salvaFileVideoEstesoInDb(f, f.name);
+        if (dbLocale) {
+          dbLocale.transaction('session', 'readwrite').objectStore('session').put({ k: 'm', n: f.name, b: f });
+          setTimeout(salvaLibreriaSuDb, 200);
+        }
+        setTimeout(function() { caricaPresetBrano(f.name); }, 100);
       }
-      if (f) setTimeout(function() { caricaPresetBrano(f.name); }, 100);
     });
   }
 
@@ -667,17 +768,44 @@
     });
   }
 
+  // Quando si clicca su un file nella libreria laterale, salva il Blob in IndexedDB per il secondo schermo
   const listaMediaEl = document.getElementById('listaMedia');
   if (listaMediaEl) {
-    listaMediaEl.addEventListener('click', function() {
+    listaMediaEl.addEventListener('click', function(e) {
+      const itemEl = e.target.closest('.item-file');
+      if (itemEl && typeof filesMediaLocali !== 'undefined') {
+        const nomeEl = itemEl.querySelector('.item-nome');
+        const nomeCliccato = nomeEl ? (nomeEl.title || nomeEl.textContent) : '';
+        const fileTrovato = filesMediaLocali.find(f => f.name === nomeCliccato);
+        if (fileTrovato) {
+          currentLocalFileTs = Date.now();
+          salvaFileVideoEstesoInDb(fileTrovato, fileTrovato.name);
+        }
+      }
       setTimeout(function() {
         if (typeof currentMediaName !== 'undefined' && currentMediaName) caricaPresetBrano(currentMediaName);
       }, 80);
     });
   }
 
+  const listaPdfEl = document.getElementById('listaPdf');
+  if (listaPdfEl) {
+    listaPdfEl.addEventListener('click', function() {
+      setTimeout(function() {
+        if (typeof currentMediaName !== 'undefined' && currentMediaName && typeof filesMediaLocali !== 'undefined') {
+          const fileTrovato = filesMediaLocali.find(f => f.name === currentMediaName);
+          if (fileTrovato) {
+            currentLocalFileTs = Date.now();
+            salvaFileVideoEstesoInDb(fileTrovato, fileTrovato.name);
+          }
+          caricaPresetBrano(currentMediaName);
+        }
+      }, 80);
+    });
+  }
+
   // =========================================================================
-  // DOPPIO SCHERMO CON BROADCASTCHANNEL (FUNZIONA CON NUOVA FINESTRA SAFARI)
+  // DOPPIO SCHERMO CON BROADCASTCHANNEL + INDEXEDDB BLOB SHARING
   // =========================================================================
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
@@ -698,7 +826,17 @@
     let payload = { type: 'none', src: '', time: 0, playing: false, rate: 1, seek: !!forzaSeek };
 
     if (typeof modalitaMedia !== 'undefined') {
-      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && videoPlayer && videoPlayer.src) {
+      if (modalitaMedia === 'local' && videoPlayer && videoPlayer.src) {
+        payload = {
+          type: 'local_db',
+          name: (typeof currentMediaName !== 'undefined') ? currentMediaName : 'video.mp4',
+          ts: currentLocalFileTs,
+          time: videoPlayer.currentTime || 0,
+          playing: !videoPlayer.paused && !videoPlayer.ended,
+          rate: videoPlayer.playbackRate || 1,
+          seek: !!forzaSeek
+        };
+      } else if (modalitaMedia === 'url' && videoPlayer && videoPlayer.src) {
         payload = {
           type: 'video',
           src: videoPlayer.src,
@@ -753,6 +891,15 @@
       return;
     }
 
+    // Se è caricato un file locale dalla libreria, assicuriamoci che il Blob sia già salvato in IndexedDB
+    if (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'local' && typeof currentMediaName !== 'undefined' && typeof filesMediaLocali !== 'undefined') {
+      const fLoc = filesMediaLocali.find(f => f.name === currentMediaName);
+      if (fLoc) {
+        currentLocalFileTs = Date.now();
+        salvaFileVideoEstesoInDb(fLoc, fLoc.name);
+      }
+    }
+
     dualModeAttivo = true;
     placeholderEsterno.style.display = 'block';
     document.body.classList.add('dual-screen-active');
@@ -766,22 +913,11 @@
       try { ytPlayer.mute(); } catch (e) {}
     }
 
-    inviaStatoAlRicevitore(true);
+    // Piccolo ritardo per dare tempo a IndexedDB di scrivere il Blob se è un file locale grande
+    setTimeout(function() { inviaStatoAlRicevitore(true); }, 180);
     syncBroadcastTimer = setInterval(function() {
       inviaStatoAlRicevitore(false);
     }, 150);
-
-    const extUrl = new URL(window.location.href);
-    extUrl.searchParams.set('extvideo', '1');
-
-    const w = window.open(extUrl.toString(), 'JazzmagicVideoExt', 'width=1280,height=720');
-    if (!w) {
-      alert(
-        'Modalità Schermo Esteso attivata!\n\n' +
-        'Nell\'altra finestra di Safari sul monitor esterno apri:\n' +
-        extUrl.toString()
-      );
-    }
   }
 
   if (bcSender) {
