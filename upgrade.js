@@ -2,7 +2,7 @@
   const urlParams = new URLSearchParams(window.location.search);
   const isRicevitoreEsteso = urlParams.get('extvideo') === '1';
 
-  // Helper IndexedDB condiviso (store 'live' per comandi Play/Pausa/Tempo + tentativo blob automatico)
+  // Helper IndexedDB condiviso (store 'live' per comandi Play/Pausa/Tempo + stato)
   function apriDbEsteso(onReady) {
     if (!window.indexedDB) return;
     try {
@@ -53,9 +53,11 @@
       '#extStage { width:100vw; height:100vh; max-width:177.78vh; max-height:56.25vw; background:#050507; display:flex; align-items:center; justify-content:center; position:relative; }',
       'video, iframe { width:100% !important; height:100% !important; border:none; object-fit:contain; background:#000; }',
       '.ext-box { color:#e4e4e7; text-align:center; padding:28px; max-width:520px; display:flex; flex-direction:column; align-items:center; gap:14px; }',
-      '.ext-badge { position:fixed; top:10px; right:12px; background:rgba(20,20,25,0.85); color:#eab308; border:1px solid #383842; padding:6px 12px; border-radius:6px; font-size:0.78rem; z-index:999; display:flex; align-items:center; gap:10px; }',
+      '.ext-badge { position:fixed; top:10px; right:12px; background:rgba(20,20,25,0.88); color:#eab308; border:1px solid #383842; padding:6px 12px; border-radius:6px; font-size:0.78rem; z-index:999; display:flex; align-items:center; gap:8px; }',
       '.ext-btn { background:#3b82f6; color:#fff; border:none; padding:12px 22px; border-radius:10px; font-size:0.98rem; font-weight:600; cursor:pointer; box-shadow:0 6px 20px rgba(59,130,246,0.4); }',
       '.ext-btn-sm { background:#282830; color:#f4f4f5; border:1px solid #383842; padding:4px 9px; border-radius:6px; font-size:0.74rem; cursor:pointer; }',
+      '.sync-dot { width:9px; height:9px; border-radius:50%; background:#ef4444; display:inline-block; }',
+      '.sync-dot.ok { background:#10b981; box-shadow:0 0 8px #10b981; }',
       '#btnUnlockOverlay { position:fixed; inset:0; background:rgba(0,0,0,0.78); display:none; align-items:center; justify-content:center; z-index:1000; cursor:pointer; }',
       '#btnUnlockOverlay button { background:#10b981; color:#052e16; border:none; padding:16px 28px; border-radius:12px; font-size:1.1rem; font-weight:700; box-shadow:0 10px 30px rgba(0,0,0,0.6); cursor:pointer; }'
     ].join('');
@@ -69,18 +71,35 @@
 
     const badge = document.createElement('div');
     badge.className = 'ext-badge';
-    badge.innerHTML = '<span>🎸 Monitor Esteso (Orizzontale)</span>';
+
+    const syncDot = document.createElement('span');
+    syncDot.className = 'sync-dot';
+    syncDot.title = 'Stato collegamento con iPad';
+    badge.appendChild(syncDot);
+
+    const syncLabel = document.createElement('span');
+    syncLabel.textContent = 'In attesa segnale iPad...';
+    badge.appendChild(syncLabel);
+
+    const btnAudioExt = document.createElement('button');
+    btnAudioExt.type = 'button';
+    btnAudioExt.className = 'ext-btn-sm';
+    btnAudioExt.textContent = '🔇 Audio qui: OFF';
+    btnAudioExt.title = 'Attiva o disattiva l\'audio direttamente sul monitor esterno';
+    badge.appendChild(btnAudioExt);
+
     const btnCambiaFileExt = document.createElement('button');
     btnCambiaFileExt.type = 'button';
     btnCambiaFileExt.className = 'ext-btn-sm';
-    btnCambiaFileExt.textContent = '📂 Scegli Video Locale';
+    btnCambiaFileExt.textContent = '📂 Scegli Video';
     btnCambiaFileExt.addEventListener('click', function() { fileInputExt.click(); });
     badge.appendChild(btnCambiaFileExt);
+
     document.body.appendChild(badge);
 
     const unlockOverlay = document.createElement('div');
     unlockOverlay.id = 'btnUnlockOverlay';
-    unlockOverlay.innerHTML = '<button type="button">▶ Tocca qui per avviare il Video</button>';
+    unlockOverlay.innerHTML = '<button type="button">▶ Tocca qui per sbloccare la sincronia video</button>';
     document.body.appendChild(unlockOverlay);
 
     const stage = document.createElement('div');
@@ -94,6 +113,17 @@
     let currentExtType = 'none';
     let lastLocalObjectUrl = null;
     let manualLocalVideoLoaded = false;
+    let ultimoStatoRicevuto = null;
+    let ultimoTsRicevuto = 0;
+    let audioLocaleEsteso = false;
+
+    btnAudioExt.addEventListener('click', function() {
+      audioLocaleEsteso = !audioLocaleEsteso;
+      btnAudioExt.textContent = audioLocaleEsteso ? '🔊 Audio qui: ON' : '🔇 Audio qui: OFF';
+      if (extVid) {
+        extVid.muted = !audioLocaleEsteso;
+      }
+    });
 
     function mostraSchermataAttesa(nomeFileSuggerito) {
       if (manualLocalVideoLoaded) return;
@@ -104,9 +134,9 @@
         '<div style="font-size:2.4rem;">🖥️</div>' +
         '<div style="font-size:1.15rem;font-weight:700;">Schermo Esteso Prontissimo!</div>' +
         '<div style="color:#a1a1aa;font-size:0.88rem;line-height:1.45;">' +
-        'Per sbloccare la protezione video di Safari su iPad, seleziona direttamente qui il tuo file video locale' +
+        'Seleziona direttamente qui il tuo file video locale' +
         (nomeFileSuggerito ? ' (<strong style="color:#facc15;">' + nomeFileSuggerito + '</strong>)' : '') +
-        ':<br>poi i comandi <b>Play, Pausa, Loop e Velocità</b> dall\'iPad lo piloteranno in sincronia!' +
+        ':<br>una volta aperto, restera\' <b>bloccato e sincronizzato</b> con Play, Pausa, Loop e Velocita\' dell\'iPad!' +
         '</div>';
 
       const btnPick = document.createElement('button');
@@ -123,7 +153,7 @@
     unlockOverlay.addEventListener('click', function() {
       unlockOverlay.style.display = 'none';
       if (extVid) {
-        extVid.muted = true;
+        extVid.muted = !audioLocaleEsteso;
         extVid.play().catch(function() {});
       }
     });
@@ -136,15 +166,23 @@
       extVid.playsInline = true;
       extVid.setAttribute('playsinline', '');
       extVid.setAttribute('webkit-playsinline', '');
-      extVid.muted = true;
-      extVid.defaultMuted = true;
-      extVid.controls = true; // Consente anche controllo diretto di emergenza sullo schermo esteso
+      extVid.muted = !audioLocaleEsteso;
+      extVid.defaultMuted = !audioLocaleEsteso;
+      // Niente controlli nativi che permettono avvio indipendente: viene pilotato dalla suite iPad
+      extVid.controls = false;
       stage.appendChild(extVid);
 
       if (isManual) {
         manualLocalVideoLoaded = true;
+        // Sblocca subito il decoder di Safari tramite il gesto utente, poi si allinea allo stato dell'iPad
         extVid.play().then(function() {
-          if (!data || !data.playing) extVid.pause();
+          if (!data || !data.playing) {
+            extVid.pause();
+          }
+          if (data) {
+            extVid.currentTime = data.time || 0;
+            extVid.playbackRate = data.rate || 1;
+          }
         }).catch(function() {});
       }
 
@@ -159,12 +197,15 @@
                 if (!isManual) unlockOverlay.style.display = 'flex';
               });
             }
+          } else {
+            extVid.pause();
           }
+        } else {
+          extVid.pause();
         }
       }, { once: true });
     }
 
-    // Selezione diretta file locale nella finestra sul secondo schermo (aggira al 100% il sandbox di Safari iPadOS)
     fileInputExt.addEventListener('change', function(e) {
       const f = e.target.files.item(0);
       if (!f) return;
@@ -177,31 +218,45 @@
       montaVideoElement(lastLocalObjectUrl, ultimoStatoRicevuto, true);
     });
 
-    let ultimoStatoRicevuto = null;
-
     function sincronizzaVideoEsistente(rec) {
       if (!extVid || !rec) return;
-      if (Math.abs(extVid.playbackRate - (rec.rate || 1)) > 0.01) {
-        extVid.playbackRate = rec.rate || 1;
+
+      const targetRate = rec.rate || 1;
+      if (Math.abs(extVid.playbackRate - targetRate) > 0.01) {
+        extVid.playbackRate = targetRate;
       }
-      if (Math.abs(extVid.currentTime - (rec.time || 0)) > 0.25) {
-        extVid.currentTime = rec.time || 0;
+
+      const targetTime = rec.time || 0;
+      if (Math.abs(extVid.currentTime - targetTime) > 0.25) {
+        try { extVid.currentTime = targetTime; } catch (e) {}
       }
-      if (rec.playing && extVid.paused) {
-        const p = extVid.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(function() { unlockOverlay.style.display = 'flex'; });
+
+      if (rec.playing) {
+        if (extVid.paused) {
+          const p = extVid.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function() { unlockOverlay.style.display = 'flex'; });
+          }
         }
-      } else if (!rec.playing && !extVid.paused) {
-        extVid.pause();
+      } else {
+        if (!extVid.paused) {
+          extVid.pause();
+        }
       }
     }
 
     function applicaRecordEsteso(rec) {
       if (!rec) return;
+      if (rec.ts && rec.ts < ultimoTsRicevuto) return;
+      if (rec.ts) ultimoTsRicevuto = rec.ts;
       ultimoStatoRicevuto = rec;
 
-      // Se l'utente ha selezionato manualmente il file locale su questo schermo, pilotiamo sempre quello!
+      syncDot.classList.add('ok');
+      syncLabel.textContent = rec.active
+        ? ('Sync iPad ON (' + (rec.playing ? '▶ Play' : '⏸ Pausa') + ' ' + Math.round((rec.rate || 1) * 100) + '%)')
+        : 'Connesso (premi Schermo Esteso su iPad)';
+
+      // Se l'utente ha selezionato il video locale su questo schermo, pilotiamo sempre quello in sincronia!
       if (manualLocalVideoLoaded && extVid) {
         sincronizzaVideoEsistente(rec);
         return;
@@ -233,7 +288,6 @@
           }
           sincronizzaVideoEsistente(rec);
         } else {
-          // Se Safari ha bloccato il passaggio del Blob tra finestre, mostra il nome del file da selezionare con un tocco
           if (currentExtType !== 'ask_local' || currentMediaKey !== (rec.name || '')) {
             currentExtType = 'ask_local';
             currentMediaKey = rec.name || '';
@@ -277,6 +331,7 @@
       bc.onmessage = function(ev) {
         if (ev.data) applicaRecordEsteso(ev.data);
       };
+      bc.postMessage({ type: 'receiver_ping' });
     }
 
     window.addEventListener('storage', function(ev) {
@@ -285,18 +340,15 @@
       }
     });
 
+    // Polling ad alta frequenza da IndexedDB + localStorage + ping continuo all'iPad
     setInterval(function() {
       leggiStatoDaDb(applicaRecordEsteso);
       try {
         const ls = localStorage.getItem('jazzmagic_dual_state');
-        if (ls) {
-          const parsed = JSON.parse(ls);
-          if (!ultimoStatoRicevuto || parsed.ts !== ultimoStatoRicevuto.ts) {
-            applicaRecordEsteso(parsed);
-          }
-        }
+        if (ls) applicaRecordEsteso(JSON.parse(ls));
       } catch (e) {}
-    }, 150);
+      if (bc) bc.postMessage({ type: 'receiver_ping' });
+    }, 100);
 
     return;
   }
@@ -896,7 +948,7 @@
   }
 
   // =========================================================================
-  // DOPPIO SCHERMO CON TRASFERIMENTO STATO + FALLBACK FILE LOCALE SU MONITOR 2
+  // DOPPIO SCHERMO CON TRASFERIMENTO STATO E SINCRONIA IMMEDIATA SU EVENTI
   // =========================================================================
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
@@ -915,7 +967,7 @@
   if (mediaBox) mediaBox.appendChild(placeholderEsterno);
 
   function inviaStatoAlRicevitore(forzaSeek, forzaBlob) {
-    if (typeof modalitaMedia === 'undefined') return;
+    if (!dualModeAttivo || typeof modalitaMedia === 'undefined') return;
     const nowTs = Date.now();
 
     if (modalitaMedia === 'local' && videoPlayer && videoPlayer.src) {
@@ -949,10 +1001,7 @@
         const recConBlob = Object.assign({}, statoBase, { blob: activeLocalVideoBlob });
         scriviStatoSuDb(recConBlob);
       } else {
-        leggiStatoDaDb(function(esistente) {
-          const recAggiornato = Object.assign({}, statoBase, { blob: esistente ? esistente.blob : activeLocalVideoBlob });
-          scriviStatoSuDb(recAggiornato);
-        });
+        scriviStatoSuDb(statoBase);
       }
     } else if (modalitaMedia === 'url' && videoPlayer && videoPlayer.src) {
       const recUrl = {
@@ -994,6 +1043,15 @@
         scriviStatoSuDb(recYt);
       }
     }
+  }
+
+  // Invio istantaneo quando premi Play, Pausa, Seek o cambi Velocità sull'iPad
+  if (typeof videoPlayer !== 'undefined') {
+    ['play', 'pause', 'seeked', 'ratechange'].forEach(function(evtName) {
+      videoPlayer.addEventListener(evtName, function() {
+        if (dualModeAttivo) inviaStatoAlRicevitore(evtName === 'seeked', false);
+      });
+    });
   }
 
   function disattivaDualMode() {
@@ -1038,7 +1096,15 @@
     inviaStatoAlRicevitore(true, true);
     syncBroadcastTimer = setInterval(function() {
       inviaStatoAlRicevitore(false, false);
-    }, 160);
+    }, 100);
+  }
+
+  if (bcSender) {
+    bcSender.onmessage = function(ev) {
+      if (ev.data && ev.data.type === 'receiver_ping') {
+        inviaStatoAlRicevitore(false, false);
+      }
+    };
   }
 
   if (headerMedia && controlsBox) {
