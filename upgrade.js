@@ -1,19 +1,13 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.4';
+  document.title = 'Jazzmagic Guitar Studio Suite 1.6';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.4';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.6';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.4';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.6';
 
-  // SBLOCCA SELEZIONE MP3/MP4/WAV GRIGI SU IPADOS (Safari File Picker)
+  // Sblocca selezione MP3 fisici su iPadOS
   const inpMediaFix = document.getElementById('inputMediaLocale');
-  if (inpMediaFix) {
-    inpMediaFix.removeAttribute('accept');
-  }
-  const inpCartellaFix = document.getElementById('inputCartella');
-  if (inpCartellaFix) {
-    inpCartellaFix.removeAttribute('accept');
-  }
+  if (inpMediaFix) inpMediaFix.removeAttribute('accept');
 
   const styleEl = document.createElement('style');
   styleEl.textContent = [
@@ -23,163 +17,72 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* MODALITÀ VISTA SINGOLA: SOLO VIDEO (per Schermo Esteso con orientamento orizzontale bloccato) */
-    'body.view-solo-video .sidebar-libreria { display: none !important; }',
-    'body.view-solo-video .divisore { display: none !important; }',
-    'body.view-solo-video .pannello-dx { display: none !important; }',
-    'body.view-solo-video .pannello-sx { width: 100% !important; max-width: 100% !important; height: 100% !important; max-height: 100% !important; padding: 6px !important; background: #000 !important; }',
-    'body.view-solo-video .media-box { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; background: #000 !important; border: none !important; display: flex !important; align-items: center !important; justify-content: center !important; }',
-    'body.view-solo-video .media-box video, body.view-solo-video .media-box #ytContainer { width: 100% !important; height: 100% !important; max-width: 177.78vh !important; max-height: 56.25vw !important; object-fit: contain !important; }',
+    /* VISTE DOPPIO SCHERMO & IPAD */
+    'body.view-solo-video .sidebar-libreria, body.view-solo-video #divisoreCentrale, body.view-solo-video #pannelloDx { display: none !important; }',
+    'body.view-solo-video #pannelloSx { width: 100% !important; max-width: 100% !important; height: 100% !important; padding: 6px !important; }',
+    'body.view-solo-video .media-box { width: 100% !important; height: 100% !important; background: #000 !important; }',
+    'body.view-solo-video video, body.view-solo-video #ytContainer { width: 100% !important; height: 100% !important; max-width: 177.78vh !important; max-height: 56.25vw !important; margin: auto !important; }',
 
-    /* MODALITÀ VISTA SINGOLA: SOLO PDF + CONTROLLI (per iPad orizzontale o verticale) */
-    'body.view-solo-pdf .divisore { display: none !important; }',
+    'body.view-solo-pdf #divisoreCentrale { display: none !important; }',
+    'body.view-solo-pdf .workspace { flex-direction: column-reverse !important; }',
+    'body.view-solo-pdf #pannelloDx { width: 100% !important; flex: 1 1 auto !important; height: auto !important; }',
+    'body.view-solo-pdf #pannelloSx { width: 100% !important; height: auto !important; max-height: 38vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); padding: 6px 10px !important; }',
     'body.view-solo-pdf .media-box { display: none !important; }',
-    'body.view-solo-pdf .workspace { flex-direction: row !important; }',
-    'body.view-solo-pdf .pannello-sx { width: 340px !important; min-width: 280px !important; border-right: 1px solid var(--border); }',
-    'body.view-solo-pdf .pannello-dx { flex: 1 1 auto !important; width: auto !important; }',
 
-    /* ADATTAMENTO IPAD VERTICALE (PORTRAIT) */
-    '@media (orientation: portrait) {',
-    '  .workspace { flex-direction: column !important; }',
-    '  .divisore { display: none !important; }',
-    '  .pannello-sx { width: 100% !important; height: auto !important; max-height: 44vh; border-bottom: 1px solid var(--border); border-right: none !important; }',
-    '  .pannello-dx { width: 100% !important; flex: 1 !important; height: auto !important; }',
-    '  body.view-solo-pdf .workspace { flex-direction: column-reverse !important; }',
-    '  body.view-solo-pdf .pannello-dx { width: 100% !important; flex: 1 1 auto !important; height: auto !important; }',
-    '  body.view-solo-pdf .pannello-sx { width: 100% !important; min-width: 100% !important; max-height: 36vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); border-bottom: none !important; }',
-    '  body.view-solo-video .pannello-sx { max-height: 100% !important; height: 100% !important; border: none !important; }',
-    '}'
+    /* LIVELLO ANNOTAZIONI APPLE PENCIL SU PDF */
+    '.pdf-page-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }',
+    '.pdf-annot-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }',
+    '.annot-active .pdf-annot-canvas { pointer-events: auto; touch-action: none; cursor: crosshair; }',
+    '.annot-toolbar { background: #141419; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; display: none; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.78rem; }',
+    '.annot-toolbar.open { display: flex; }',
+    '.color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #52525b; cursor: pointer; padding: 0; }',
+    '.color-dot.active { border-color: #ffffff; transform: scale(1.15); box-shadow: 0 0 6px rgba(255,255,255,0.6); }'
   ].join('');
   document.head.appendChild(styleEl);
 
-  const controlsBox = document.querySelector('.controls-box');
-
-  // --- PULSANTI SELEZIONE VISTA NELLA BARRA SUPERIORE ---
+  // --- 1. PULSANTI VISTA DOPPIO SCHERMO (COMPLETA / SOLO VIDEO / SOLO PDF) ---
   const topBar = document.querySelector('.top-cloud-bar');
   const btnBlocca = document.getElementById('btnBloccaSuite');
-  let btnVistaCompleta = null;
-  let btnVistaSoloVideo = null;
-  let btnVistaSoloPdf = null;
-  let controlliVisibili = true;
-  let btnToggleCtrlRef = null;
-
-  function impostaVista(modo) {
-    document.body.classList.remove('view-solo-video', 'view-solo-pdf');
-    if (btnVistaCompleta) btnVistaCompleta.classList.remove('btn-green');
-    if (btnVistaSoloVideo) btnVistaSoloVideo.classList.remove('btn-green');
-    if (btnVistaSoloPdf) btnVistaSoloPdf.className = 'btn btn-sm';
-
-    if (modo === 'video') {
-      document.body.classList.add('view-solo-video');
-      if (btnVistaSoloVideo) btnVistaSoloVideo.classList.add('btn-green');
-      if (controlsBox) {
-        controlsBox.style.display = 'none';
-        controlliVisibili = false;
-        if (btnToggleCtrlRef) {
-          btnToggleCtrlRef.classList.remove('btn-gold');
-          btnToggleCtrlRef.textContent = '🎛️ Mostra Controlli';
-        }
-      }
-    } else if (modo === 'pdf') {
-      document.body.classList.add('view-solo-pdf');
-      if (btnVistaSoloPdf) btnVistaSoloPdf.classList.add('btn-green');
-      if (controlsBox) {
-        controlsBox.style.display = 'flex';
-        controlliVisibili = true;
-        if (btnToggleCtrlRef) {
-          btnToggleCtrlRef.classList.add('btn-gold');
-          btnToggleCtrlRef.textContent = '🎛️ Controlli';
-        }
-      }
-    } else {
-      if (btnVistaCompleta) btnVistaCompleta.classList.add('btn-green');
-      if (controlsBox) {
-        controlsBox.style.display = 'flex';
-        controlliVisibili = true;
-        if (btnToggleCtrlRef) {
-          btnToggleCtrlRef.classList.add('btn-gold');
-          btnToggleCtrlRef.textContent = '🎛️ Controlli';
-        }
-      }
-    }
-  }
-
   if (topBar && btnBlocca) {
     const viewGroup = document.createElement('div');
-    viewGroup.style.cssText = 'display:inline-flex;gap:4px;align-items:center;background:#141419;padding:2px 4px;border-radius:6px;border:1px solid var(--border)';
+    viewGroup.style.cssText = 'display:flex;gap:4px;align-items:center;margin-left:auto;';
 
-    btnVistaCompleta = document.createElement('button');
-    btnVistaCompleta.type = 'button';
-    btnVistaCompleta.className = 'btn btn-sm btn-green';
-    btnVistaCompleta.title = 'Mostra Video e PDF affiancati (Vista 1.3 classica)';
-    btnVistaCompleta.textContent = '🖥️ Completa';
-    btnVistaCompleta.addEventListener('click', function() { impostaVista('completa'); });
+    const btnFull = document.createElement('button');
+    btnFull.type = 'button'; btnFull.className = 'btn btn-sm btn-primary'; btnFull.textContent = '🖥️ Completa';
 
-    btnVistaSoloVideo = document.createElement('button');
-    btnVistaSoloVideo.type = 'button';
-    btnVistaSoloVideo.className = 'btn btn-sm';
-    btnVistaSoloVideo.title = 'Espandi solo il Video a tutto schermo (ideale per Monitor Esteso)';
-    btnVistaSoloVideo.textContent = '🎬 Solo Video';
-    btnVistaSoloVideo.addEventListener('click', function() { impostaVista('video'); });
+    const btnSoloVideo = document.createElement('button');
+    btnSoloVideo.type = 'button'; btnSoloVideo.className = 'btn btn-sm'; btnSoloVideo.textContent = '🎬 Solo Video';
 
-    btnVistaSoloPdf = document.createElement('button');
-    btnVistaSoloPdf.type = 'button';
-    btnVistaSoloPdf.className = 'btn btn-sm';
-    btnVistaSoloPdf.title = 'Espandi solo Spartito PDF e Controlli (ideale per iPad in verticale)';
-    btnVistaSoloPdf.textContent = '🎼 Solo PDF';
-    btnVistaSoloPdf.addEventListener('click', function() { impostaVista('pdf'); });
+    const btnSoloPdf = document.createElement('button');
+    btnSoloPdf.type = 'button'; btnSoloPdf.className = 'btn btn-sm'; btnSoloPdf.textContent = '🎼 Solo PDF';
 
-    viewGroup.appendChild(btnVistaCompleta);
-    viewGroup.appendChild(btnVistaSoloVideo);
-    viewGroup.appendChild(btnVistaSoloPdf);
+    function setView(mode) {
+      document.body.classList.remove('view-solo-video', 'view-solo-pdf');
+      [btnFull, btnSoloVideo, btnSoloPdf].forEach(b => b.classList.remove('btn-primary'));
+      if (mode === 'video') {
+        document.body.classList.add('view-solo-video');
+        btnSoloVideo.classList.add('btn-primary');
+      } else if (mode === 'pdf') {
+        document.body.classList.add('view-solo-pdf');
+        btnSoloPdf.classList.add('btn-primary');
+      } else {
+        btnFull.classList.add('btn-primary');
+      }
+    }
+
+    btnFull.addEventListener('click', () => setView('full'));
+    btnSoloVideo.addEventListener('click', () => setView('video'));
+    btnSoloPdf.addEventListener('click', () => setView('pdf'));
+
+    viewGroup.appendChild(btnFull);
+    viewGroup.appendChild(btnSoloVideo);
+    viewGroup.appendChild(btnSoloPdf);
     topBar.insertBefore(viewGroup, btnBlocca);
   }
 
-  // --- SINCRONIZZAZIONE OPZIONALE LEGGERA TRA DUE FINESTRE DUPLICATE ---
-  const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
-  let ignoreSyncEvent = false;
+  // --- 2. PANNELLO INTONAZIONE, DIAPASON E METRONOMO (DA 1.3) ---
+  const controlsBox = document.querySelector('.controls-box');
 
-  if (syncChannel && typeof videoPlayer !== 'undefined') {
-    videoPlayer.addEventListener('play', function() {
-      if (ignoreSyncEvent) return;
-      syncChannel.postMessage({ type: 'play', t: videoPlayer.currentTime, rate: videoPlayer.playbackRate });
-    });
-    videoPlayer.addEventListener('pause', function() {
-      if (ignoreSyncEvent) return;
-      syncChannel.postMessage({ type: 'pause', t: videoPlayer.currentTime });
-    });
-    videoPlayer.addEventListener('seeked', function() {
-      if (ignoreSyncEvent) return;
-      syncChannel.postMessage({ type: 'seek', t: videoPlayer.currentTime });
-    });
-    videoPlayer.addEventListener('ratechange', function() {
-      if (ignoreSyncEvent) return;
-      syncChannel.postMessage({ type: 'rate', rate: videoPlayer.playbackRate });
-    });
-
-    syncChannel.onmessage = function(ev) {
-      const msg = ev.data || {};
-      if (!videoPlayer || !videoPlayer.src) return;
-      ignoreSyncEvent = true;
-      try {
-        if (typeof msg.t === 'number' && Math.abs(videoPlayer.currentTime - msg.t) > 0.35) {
-          videoPlayer.currentTime = msg.t;
-        }
-        if (typeof msg.rate === 'number' && Math.abs(videoPlayer.playbackRate - msg.rate) > 0.01) {
-          videoPlayer.playbackRate = msg.rate;
-        }
-        if (msg.type === 'play' && videoPlayer.paused) {
-          videoPlayer.play().catch(function() {});
-        } else if (msg.type === 'pause' && !videoPlayer.paused) {
-          videoPlayer.pause();
-        }
-      } finally {
-        setTimeout(function() { ignoreSyncEvent = false; }, 120);
-      }
-    };
-  }
-
-  // --- PANNELLO INTONAZIONE ---
   const boxPitch = document.createElement('div');
   boxPitch.className = 'box-pitch';
 
@@ -241,7 +144,6 @@
 
   boxPitch.appendChild(rigaTop); boxPitch.appendChild(rigaSemi); boxPitch.appendChild(rigaCent); boxPitch.appendChild(avvisoYtPitch);
 
-  // --- PANNELLO ACCORDATORE & METRONOMO ---
   const boxTools = document.createElement('div');
   boxTools.className = 'box-tools';
 
@@ -308,7 +210,7 @@
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = '💾 Memoria locale & preset brani attivi';
+    badgeMem.textContent = '💾 Memoria locale, preset & note Apple Pencil attivi';
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
@@ -542,7 +444,6 @@
     });
   });
 
-  // --- METRONOMO DI PRECISIONE ---
   let metroBpm = 100;
   let metroTimer = null;
   let metroBeat = 0;
@@ -610,7 +511,285 @@
     }
   });
 
-  // --- PERSISTENZA LOCALE INDEXEDDB + RIPRISTINO PRESET BRANO ---
+  // --- 3. SISTEMA ANNOTAZIONI APPLE PENCIL SU PDF ---
+  const STORAGE_ANNOTS = 'jazzmagic_pdf_annotations_v1';
+  let annotMode = false;
+  let annotTool = 'pen'; // 'pen' | 'highlighter' | 'eraser'
+  let annotColor = '#ef4444';
+  let annotOnlyPencil = false;
+  let annotHistory = []; // stack per Annulla ultimo tratto { pdfKey, pageNum }
+
+  function getAnnotationsMap() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_ANNOTS) || '{}'); } catch (e) { return {}; }
+  }
+
+  function saveAnnotationsMap(map) {
+    try { localStorage.setItem(STORAGE_ANNOTS, JSON.stringify(map)); } catch (e) {}
+  }
+
+  function getPdfKey() {
+    return (typeof currentPdfName !== 'undefined' && currentPdfName) ? currentPdfName : null;
+  }
+
+  // Barra strumenti annotazione sotto pdf-bar
+  const pannelloDx = document.getElementById('pannelloDx');
+  const pdfBar = pannelloDx ? pannelloDx.querySelector('.pdf-bar') : null;
+  const areaPdfEl = document.getElementById('areaPdf');
+
+  if (pdfBar && pannelloDx && areaPdfEl) {
+    const btnToggleAnnot = document.createElement('button');
+    btnToggleAnnot.type = 'button';
+    btnToggleAnnot.className = 'btn btn-sm';
+    btnToggleAnnot.textContent = '✏️ Annota PDF: OFF';
+    pdfBar.appendChild(btnToggleAnnot);
+
+    const annotBar = document.createElement('div');
+    annotBar.className = 'annot-toolbar';
+
+    // Colori penna / evidenziatore
+    const colori = [
+      { hex: '#ef4444', title: 'Rosso Penna', type: 'pen' },
+      { hex: '#2563eb', title: 'Blu Penna', type: 'pen' },
+      { hex: '#111827', title: 'Nero Penna', type: 'pen' },
+      { hex: '#facc15', title: 'Evidenziatore Giallo', type: 'highlighter' },
+      { hex: '#4ade80', title: 'Evidenziatore Verde', type: 'highlighter' }
+    ];
+
+    const colorBtns = [];
+    colori.forEach((c, idx) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'color-dot' + (idx === 0 ? ' active' : '');
+      dot.style.backgroundColor = c.hex;
+      dot.title = c.title;
+      dot.addEventListener('click', () => {
+        annotTool = c.type;
+        annotColor = c.hex;
+        colorBtns.forEach(b => b.classList.remove('active'));
+        btnEraser.classList.remove('btn-primary');
+        dot.classList.add('active');
+      });
+      annotBar.appendChild(dot);
+      colorBtns.push(dot);
+    });
+
+    const btnEraser = document.createElement('button');
+    btnEraser.type = 'button'; btnEraser.className = 'btn btn-sm'; btnEraser.textContent = '🧽 Gomma';
+    btnEraser.addEventListener('click', () => {
+      annotTool = 'eraser';
+      colorBtns.forEach(b => b.classList.remove('active'));
+      btnEraser.classList.add('btn-primary');
+    });
+
+    const btnUndo = document.createElement('button');
+    btnUndo.type = 'button'; btnUndo.className = 'btn btn-sm'; btnUndo.textContent = '↩ Annulla';
+    btnUndo.addEventListener('click', () => {
+      const pdfKey = getPdfKey();
+      if (!pdfKey) return;
+      const map = getAnnotationsMap();
+      if (!map[pdfKey]) return;
+      // Trova l'ultimo tratto registrato nello stack
+      while (annotHistory.length > 0) {
+        const last = annotHistory.pop();
+        if (last.pdfKey === pdfKey && map[pdfKey][last.pageNum] && map[pdfKey][last.pageNum].length > 0) {
+          map[pdfKey][last.pageNum].pop();
+          saveAnnotationsMap(map);
+          ridisegnaTutteAnnotazioni();
+          break;
+        }
+      }
+    });
+
+    const btnClearPage = document.createElement('button');
+    btnClearPage.type = 'button'; btnClearPage.className = 'btn btn-sm btn-red'; btnClearPage.textContent = '🗑 Cancella Note';
+    btnClearPage.addEventListener('click', () => {
+      const pdfKey = getPdfKey();
+      if (!pdfKey) return;
+      if (!confirm('Vuoi cancellare tutte le annotazioni su questo spartito PDF?')) return;
+      const map = getAnnotationsMap();
+      delete map[pdfKey];
+      saveAnnotationsMap(map);
+      ridisegnaTutteAnnotazioni();
+    });
+
+    const lblPencilOnly = document.createElement('label');
+    lblPencilOnly.style.cssText = 'display:inline-flex;align-items:center;gap:4px;font-size:0.74rem;color:var(--text-muted);margin-left:auto;cursor:pointer;';
+    const chkPencil = document.createElement('input');
+    chkPencil.type = 'checkbox';
+    chkPencil.addEventListener('change', (e) => { annotOnlyPencil = e.target.checked; });
+    lblPencilOnly.appendChild(chkPencil);
+    lblPencilOnly.appendChild(document.createTextNode('Solo Apple Pencil (scorri col dito)'));
+
+    annotBar.appendChild(btnEraser);
+    annotBar.appendChild(btnUndo);
+    annotBar.appendChild(btnClearPage);
+    annotBar.appendChild(lblPencilOnly);
+
+    pannelloDx.insertBefore(annotBar, areaPdfEl);
+
+    btnToggleAnnot.addEventListener('click', () => {
+      annotMode = !annotMode;
+      btnToggleAnnot.textContent = annotMode ? '✏️ Annota PDF: ON' : '✏️ Annota PDF: OFF';
+      btnToggleAnnot.classList.toggle('btn-gold', annotMode);
+      annotBar.classList.toggle('open', annotMode);
+      areaPdfEl.classList.toggle('annot-active', annotMode);
+    });
+  }
+
+  function disegnaTrattoSuCanvas(ctx, w, h, stroke) {
+    if (!stroke || !stroke.pts || stroke.pts.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (stroke.tool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+      ctx.lineWidth = Math.max(14, w * 0.025);
+    } else if (stroke.tool === 'highlighter') {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = stroke.color || '#facc15';
+      ctx.lineWidth = Math.max(16, w * 0.024);
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = stroke.color || '#ef4444';
+      ctx.lineWidth = Math.max(2.2, w * 0.0032);
+    }
+
+    ctx.beginPath();
+    const p0 = stroke.pts[0];
+    ctx.moveTo(p0[0] * w, p0[1] * h);
+    if (stroke.pts.length === 1) {
+      ctx.lineTo(p0[0] * w + 0.1, p0[1] * h + 0.1);
+    } else {
+      for (let i = 1; i < stroke.pts.length; i++) {
+        ctx.lineTo(stroke.pts[i][0] * w, stroke.pts[i][1] * h);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function ridisegnaCanvasPagina(overlayCanvas, pageNum) {
+    const ctx = overlayCanvas.getContext('2d');
+    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    const pdfKey = getPdfKey();
+    if (!pdfKey) return;
+    const map = getAnnotationsMap();
+    const strokes = (map[pdfKey] && map[pdfKey][pageNum]) ? map[pdfKey][pageNum] : [];
+    strokes.forEach(s => disegnaTrattoSuCanvas(ctx, overlayCanvas.width, overlayCanvas.height, s));
+  }
+
+  function ridisegnaTutteAnnotazioni() {
+    document.querySelectorAll('.pdf-annot-canvas').forEach(cv => {
+      const pNum = Number(cv.dataset.pageNum);
+      ridisegnaCanvasPagina(cv, pNum);
+    });
+  }
+
+  function attaccaOverlayAnnotazioni() {
+    if (!areaPdfEl) return;
+    const pdfCanvases = areaPdfEl.querySelectorAll('canvas.pdf-canvas');
+    pdfCanvases.forEach((pdfCv, index) => {
+      if (pdfCv.parentElement && pdfCv.parentElement.classList.contains('pdf-page-wrap')) return;
+      const pageNum = index + 1;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'pdf-page-wrap';
+      pdfCv.parentNode.insertBefore(wrap, pdfCv);
+      wrap.appendChild(pdfCv);
+
+      const overlay = document.createElement('canvas');
+      overlay.className = 'pdf-annot-canvas';
+      overlay.width = pdfCv.width;
+      overlay.height = pdfCv.height;
+      overlay.dataset.pageNum = String(pageNum);
+      wrap.appendChild(overlay);
+
+      ridisegnaCanvasPagina(overlay, pageNum);
+
+      let drawing = false;
+      let currentStroke = null;
+
+      overlay.addEventListener('pointerdown', (e) => {
+        if (!annotMode) return;
+        if (annotOnlyPencil && e.pointerType !== 'pen') return;
+        const pdfKey = getPdfKey();
+        if (!pdfKey) return;
+
+        e.preventDefault();
+        overlay.setPointerCapture(e.pointerId);
+        drawing = true;
+
+        const rect = overlay.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+
+        currentStroke = {
+          tool: annotTool,
+          color: annotColor,
+          pts: [[Number(nx.toFixed(4)), Number(ny.toFixed(4))]]
+        };
+
+        const ctx = overlay.getContext('2d');
+        disegnaTrattoSuCanvas(ctx, overlay.width, overlay.height, currentStroke);
+      });
+
+      overlay.addEventListener('pointermove', (e) => {
+        if (!drawing || !currentStroke) return;
+        e.preventDefault();
+        const rect = overlay.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        currentStroke.pts.push([Number(nx.toFixed(4)), Number(ny.toFixed(4))]);
+
+        // Disegna incrementalmente per fluidità massima con Apple Pencil
+        const ctx = overlay.getContext('2d');
+        const len = currentStroke.pts.length;
+        if (len >= 2) {
+          const seg = {
+            tool: currentStroke.tool,
+            color: currentStroke.color,
+            pts: [currentStroke.pts[len - 2], currentStroke.pts[len - 1]]
+          };
+          disegnaTrattoSuCanvas(ctx, overlay.width, overlay.height, seg);
+        }
+      });
+
+      function endStroke(e) {
+        if (!drawing || !currentStroke) return;
+        drawing = false;
+        try { overlay.releasePointerCapture(e.pointerId); } catch (err) {}
+
+        const pdfKey = getPdfKey();
+        if (pdfKey) {
+          const map = getAnnotationsMap();
+          if (!map[pdfKey]) map[pdfKey] = {};
+          if (!map[pdfKey][pageNum]) map[pdfKey][pageNum] = [];
+          map[pdfKey][pageNum].push(currentStroke);
+          saveAnnotationsMap(map);
+          annotHistory.push({ pdfKey, pageNum });
+          ridisegnaCanvasPagina(overlay, pageNum);
+        }
+        currentStroke = null;
+      }
+
+      overlay.addEventListener('pointerup', endStroke);
+      overlay.addEventListener('pointercancel', endStroke);
+    });
+  }
+
+  // Osserva automaticamente ogni volta che il PDF viene renderizzato o zoomato
+  if (areaPdfEl) {
+    const obs = new MutationObserver(() => {
+      attaccaOverlayAnnotazioni();
+    });
+    obs.observe(areaPdfEl, { childList: true });
+  }
+
+  // --- 4. PERSISTENZA LOCALE INDEXEDDB + PRESET BRANI ---
   let dbLocale = null;
   if (window.indexedDB) {
     const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
@@ -694,6 +873,7 @@
       }, 80);
     });
   }
+
   const btnAzzera = document.getElementById('btnAzzeraTutto');
   if (btnAzzera) {
     btnAzzera.addEventListener('click', function() {
@@ -707,17 +887,17 @@
     });
   }
 
-  // --- PULSANTE COLLASSA / ESPANDI CONTROLLI VIDEO ---
+  // --- 5. PULSANTE COLLASSA / ESPANDI CONTROLLI VIDEO ---
   const pannelloSx = document.getElementById('pannelloSx');
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   if (headerMedia && controlsBox) {
     const btnToggleCtrl = document.createElement('button');
-    btnToggleCtrlRef = btnToggleCtrl;
     btnToggleCtrl.type = 'button';
     btnToggleCtrl.className = 'btn btn-sm btn-gold';
-    btnToggleCtrl.title = 'Mostra/Nascondi pannello controlli per ingrandire il video';
+    btnToggleCtrl.title = 'Mostra/Nascondi pannello controlli';
     btnToggleCtrl.textContent = '🎛️ Controlli';
 
+    let controlliVisibili = true;
     btnToggleCtrl.addEventListener('click', function() {
       controlliVisibili = !controlliVisibili;
       controlsBox.style.display = controlliVisibili ? 'flex' : 'none';
@@ -727,5 +907,4 @@
 
     headerMedia.insertBefore(btnToggleCtrl, headerMedia.firstChild);
   }
-
 })();
