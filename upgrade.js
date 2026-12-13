@@ -1,9 +1,9 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.3';
+  document.title = 'Jazzmagic Guitar Studio Suite 1.4';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.3';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.4';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.3';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.4';
 
   // SBLOCCA SELEZIONE MP3/MP4/WAV GRIGI SU IPADOS (Safari File Picker)
   const inpMediaFix = document.getElementById('inputMediaLocale');
@@ -21,11 +21,163 @@
     '.badge-mem{font-size:0.7rem;color:var(--green);text-align:center;padding:2px 0}',
     '.tuner-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}',
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
-    '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}'
+    '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
+
+    /* MODALITÀ VISTA SINGOLA: SOLO VIDEO (per Schermo Esteso con orientamento orizzontale bloccato) */
+    'body.view-solo-video .sidebar-libreria { display: none !important; }',
+    'body.view-solo-video .divisore { display: none !important; }',
+    'body.view-solo-video .pannello-dx { display: none !important; }',
+    'body.view-solo-video .pannello-sx { width: 100% !important; max-width: 100% !important; height: 100% !important; max-height: 100% !important; padding: 6px !important; background: #000 !important; }',
+    'body.view-solo-video .media-box { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; background: #000 !important; border: none !important; display: flex !important; align-items: center !important; justify-content: center !important; }',
+    'body.view-solo-video .media-box video, body.view-solo-video .media-box #ytContainer { width: 100% !important; height: 100% !important; max-width: 177.78vh !important; max-height: 56.25vw !important; object-fit: contain !important; }',
+
+    /* MODALITÀ VISTA SINGOLA: SOLO PDF + CONTROLLI (per iPad orizzontale o verticale) */
+    'body.view-solo-pdf .divisore { display: none !important; }',
+    'body.view-solo-pdf .media-box { display: none !important; }',
+    'body.view-solo-pdf .workspace { flex-direction: row !important; }',
+    'body.view-solo-pdf .pannello-sx { width: 340px !important; min-width: 280px !important; border-right: 1px solid var(--border); }',
+    'body.view-solo-pdf .pannello-dx { flex: 1 1 auto !important; width: auto !important; }',
+
+    /* ADATTAMENTO IPAD VERTICALE (PORTRAIT) */
+    '@media (orientation: portrait) {',
+    '  .workspace { flex-direction: column !important; }',
+    '  .divisore { display: none !important; }',
+    '  .pannello-sx { width: 100% !important; height: auto !important; max-height: 44vh; border-bottom: 1px solid var(--border); border-right: none !important; }',
+    '  .pannello-dx { width: 100% !important; flex: 1 !important; height: auto !important; }',
+    '  body.view-solo-pdf .workspace { flex-direction: column-reverse !important; }',
+    '  body.view-solo-pdf .pannello-dx { width: 100% !important; flex: 1 1 auto !important; height: auto !important; }',
+    '  body.view-solo-pdf .pannello-sx { width: 100% !important; min-width: 100% !important; max-height: 36vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); border-bottom: none !important; }',
+    '  body.view-solo-video .pannello-sx { max-height: 100% !important; height: 100% !important; border: none !important; }',
+    '}'
   ].join('');
   document.head.appendChild(styleEl);
 
   const controlsBox = document.querySelector('.controls-box');
+
+  // --- PULSANTI SELEZIONE VISTA NELLA BARRA SUPERIORE ---
+  const topBar = document.querySelector('.top-cloud-bar');
+  const btnBlocca = document.getElementById('btnBloccaSuite');
+  let btnVistaCompleta = null;
+  let btnVistaSoloVideo = null;
+  let btnVistaSoloPdf = null;
+  let controlliVisibili = true;
+  let btnToggleCtrlRef = null;
+
+  function impostaVista(modo) {
+    document.body.classList.remove('view-solo-video', 'view-solo-pdf');
+    if (btnVistaCompleta) btnVistaCompleta.classList.remove('btn-green');
+    if (btnVistaSoloVideo) btnVistaSoloVideo.classList.remove('btn-green');
+    if (btnVistaSoloPdf) btnVistaSoloPdf.className = 'btn btn-sm';
+
+    if (modo === 'video') {
+      document.body.classList.add('view-solo-video');
+      if (btnVistaSoloVideo) btnVistaSoloVideo.classList.add('btn-green');
+      if (controlsBox) {
+        controlsBox.style.display = 'none';
+        controlliVisibili = false;
+        if (btnToggleCtrlRef) {
+          btnToggleCtrlRef.classList.remove('btn-gold');
+          btnToggleCtrlRef.textContent = '🎛️ Mostra Controlli';
+        }
+      }
+    } else if (modo === 'pdf') {
+      document.body.classList.add('view-solo-pdf');
+      if (btnVistaSoloPdf) btnVistaSoloPdf.classList.add('btn-green');
+      if (controlsBox) {
+        controlsBox.style.display = 'flex';
+        controlliVisibili = true;
+        if (btnToggleCtrlRef) {
+          btnToggleCtrlRef.classList.add('btn-gold');
+          btnToggleCtrlRef.textContent = '🎛️ Controlli';
+        }
+      }
+    } else {
+      if (btnVistaCompleta) btnVistaCompleta.classList.add('btn-green');
+      if (controlsBox) {
+        controlsBox.style.display = 'flex';
+        controlliVisibili = true;
+        if (btnToggleCtrlRef) {
+          btnToggleCtrlRef.classList.add('btn-gold');
+          btnToggleCtrlRef.textContent = '🎛️ Controlli';
+        }
+      }
+    }
+  }
+
+  if (topBar && btnBlocca) {
+    const viewGroup = document.createElement('div');
+    viewGroup.style.cssText = 'display:inline-flex;gap:4px;align-items:center;background:#141419;padding:2px 4px;border-radius:6px;border:1px solid var(--border)';
+
+    btnVistaCompleta = document.createElement('button');
+    btnVistaCompleta.type = 'button';
+    btnVistaCompleta.className = 'btn btn-sm btn-green';
+    btnVistaCompleta.title = 'Mostra Video e PDF affiancati (Vista 1.3 classica)';
+    btnVistaCompleta.textContent = '🖥️ Completa';
+    btnVistaCompleta.addEventListener('click', function() { impostaVista('completa'); });
+
+    btnVistaSoloVideo = document.createElement('button');
+    btnVistaSoloVideo.type = 'button';
+    btnVistaSoloVideo.className = 'btn btn-sm';
+    btnVistaSoloVideo.title = 'Espandi solo il Video a tutto schermo (ideale per Monitor Esteso)';
+    btnVistaSoloVideo.textContent = '🎬 Solo Video';
+    btnVistaSoloVideo.addEventListener('click', function() { impostaVista('video'); });
+
+    btnVistaSoloPdf = document.createElement('button');
+    btnVistaSoloPdf.type = 'button';
+    btnVistaSoloPdf.className = 'btn btn-sm';
+    btnVistaSoloPdf.title = 'Espandi solo Spartito PDF e Controlli (ideale per iPad in verticale)';
+    btnVistaSoloPdf.textContent = '🎼 Solo PDF';
+    btnVistaSoloPdf.addEventListener('click', function() { impostaVista('pdf'); });
+
+    viewGroup.appendChild(btnVistaCompleta);
+    viewGroup.appendChild(btnVistaSoloVideo);
+    viewGroup.appendChild(btnVistaSoloPdf);
+    topBar.insertBefore(viewGroup, btnBlocca);
+  }
+
+  // --- SINCRONIZZAZIONE OPZIONALE LEGGERA TRA DUE FINESTRE DUPLICATE ---
+  const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('jazzmagic_dual_sync_v1') : null;
+  let ignoreSyncEvent = false;
+
+  if (syncChannel && typeof videoPlayer !== 'undefined') {
+    videoPlayer.addEventListener('play', function() {
+      if (ignoreSyncEvent) return;
+      syncChannel.postMessage({ type: 'play', t: videoPlayer.currentTime, rate: videoPlayer.playbackRate });
+    });
+    videoPlayer.addEventListener('pause', function() {
+      if (ignoreSyncEvent) return;
+      syncChannel.postMessage({ type: 'pause', t: videoPlayer.currentTime });
+    });
+    videoPlayer.addEventListener('seeked', function() {
+      if (ignoreSyncEvent) return;
+      syncChannel.postMessage({ type: 'seek', t: videoPlayer.currentTime });
+    });
+    videoPlayer.addEventListener('ratechange', function() {
+      if (ignoreSyncEvent) return;
+      syncChannel.postMessage({ type: 'rate', rate: videoPlayer.playbackRate });
+    });
+
+    syncChannel.onmessage = function(ev) {
+      const msg = ev.data || {};
+      if (!videoPlayer || !videoPlayer.src) return;
+      ignoreSyncEvent = true;
+      try {
+        if (typeof msg.t === 'number' && Math.abs(videoPlayer.currentTime - msg.t) > 0.35) {
+          videoPlayer.currentTime = msg.t;
+        }
+        if (typeof msg.rate === 'number' && Math.abs(videoPlayer.playbackRate - msg.rate) > 0.01) {
+          videoPlayer.playbackRate = msg.rate;
+        }
+        if (msg.type === 'play' && videoPlayer.paused) {
+          videoPlayer.play().catch(function() {});
+        } else if (msg.type === 'pause' && !videoPlayer.paused) {
+          videoPlayer.pause();
+        }
+      } finally {
+        setTimeout(function() { ignoreSyncEvent = false; }, 120);
+      }
+    };
+  }
 
   // --- PANNELLO INTONAZIONE ---
   const boxPitch = document.createElement('div');
@@ -160,6 +312,7 @@
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
+
   let audioCtx = null;
   let mediaNode = null;
   let pitchEngine = null;
@@ -559,12 +712,12 @@
   const headerMedia = pannelloSx ? pannelloSx.querySelector('.panel-header .row-flex') : null;
   if (headerMedia && controlsBox) {
     const btnToggleCtrl = document.createElement('button');
+    btnToggleCtrlRef = btnToggleCtrl;
     btnToggleCtrl.type = 'button';
     btnToggleCtrl.className = 'btn btn-sm btn-gold';
     btnToggleCtrl.title = 'Mostra/Nascondi pannello controlli per ingrandire il video';
     btnToggleCtrl.textContent = '🎛️ Controlli';
 
-    let controlliVisibili = true;
     btnToggleCtrl.addEventListener('click', function() {
       controlliVisibili = !controlliVisibili;
       controlsBox.style.display = controlliVisibili ? 'flex' : 'none';
