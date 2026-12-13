@@ -1,9 +1,9 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.6';
+  document.title = 'Jazzmagic Guitar Studio Suite 1.7';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.6';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.7';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.6';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.7';
 
   // Sblocca selezione MP3 fisici su iPadOS
   const inpMediaFix = document.getElementById('inputMediaLocale');
@@ -80,8 +80,20 @@
     topBar.insertBefore(viewGroup, btnBlocca);
   }
 
-  // --- 2. PANNELLO INTONAZIONE, DIAPASON E METRONOMO (DA 1.3) ---
+  // --- 2. PANNELLO INTONAZIONE, PULIZIA AUDIO AL RALLENTATORE, DIAPASON E METRONOMO ---
   const controlsBox = document.querySelector('.controls-box');
+
+  // Aggiunge toggle pulizia audio Hi-Fi sotto la checkbox Time-Stretch esistente
+  const chkCleanAudio = document.createElement('input');
+  chkCleanAudio.type = 'checkbox';
+  chkCleanAudio.checked = true;
+  if (controlsBox) {
+    const lblClean = document.createElement('label');
+    lblClean.style.cssText = 'font-size:0.78rem;color:#93c5fd;display:flex;align-items:center;gap:6px;cursor:pointer;';
+    lblClean.appendChild(chkCleanAudio);
+    lblClean.appendChild(document.createTextNode('🎧 Filtro Hi-Fi al rallentatore (riduce artefatti metallici sotto il 75%)'));
+    controlsBox.appendChild(lblClean);
+  }
 
   const boxPitch = document.createElement('div');
   boxPitch.className = 'box-pitch';
@@ -210,7 +222,7 @@
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = '💾 Memoria locale, preset & note Apple Pencil attivi';
+    badgeMem.textContent = '💾 Memoria locale, audio Hi-Fi & note Apple Pencil attivi';
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
@@ -230,6 +242,25 @@
     return audioCtx;
   }
 
+  function aggiornaFiltroHiFi() {
+    if (!pitchEngine || !audioCtx) return;
+    const sliderVelEl = document.getElementById('sliderVel');
+    const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
+    const attivo = chkCleanAudio.checked && vel < 0.85;
+
+    // Filtro passa-basso adattivo per eliminare gli artefatti metallici ad alta frequenza del time-stretch
+    // A 100% -> 20000 Hz (trasparente); a 50% -> ~5800 Hz; a 25% -> ~3800 Hz (caldo e naturale per chitarra)
+    const targetFreq = attivo ? Math.max(3200, Math.min(18000, 2600 + Math.pow(vel, 1.35) * 14000)) : 20000;
+    const targetQ = attivo ? 0.55 : 0.0001;
+
+    // Leggero boost sui medio-bassi (180 Hz) per compensare lo svuotamento del time-stretch lento
+    const warmGain = attivo ? Math.min(3.5, (0.85 - vel) * 5.0) : 0;
+
+    pitchEngine.lpFilter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.03);
+    pitchEngine.lpFilter.Q.setTargetAtTime(targetQ, audioCtx.currentTime, 0.03);
+    pitchEngine.warmShelf.gain.setTargetAtTime(warmGain, audioCtx.currentTime, 0.03);
+  }
+
   function initPitchEngine() {
     if (mediaNode || typeof videoPlayer === 'undefined') return;
     const ctx = ensureAudioCtx();
@@ -237,11 +268,34 @@
 
     mediaNode = ctx.createMediaElementSource(videoPlayer);
 
+    // Stadio di pulizia Hi-Fi in uscita (LowShelf caldo + LowPass anti-artefatti + Compressore morbido)
+    const warmShelf = ctx.createBiquadFilter();
+    warmShelf.type = 'lowshelf';
+    warmShelf.frequency.value = 190;
+    warmShelf.gain.value = 0;
+
+    const lpFilter = ctx.createBiquadFilter();
+    lpFilter.type = 'lowpass';
+    lpFilter.frequency.value = 20000;
+    lpFilter.Q.value = 0.0001;
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 2.2;
+    compressor.attack.value = 0.015;
+    compressor.release.value = 0.18;
+
+    warmShelf.connect(lpFilter);
+    lpFilter.connect(compressor);
+    compressor.connect(ctx.destination);
+
     const dryG = ctx.createGain();
     const wetG = ctx.createGain();
     dryG.gain.value = 1;
     wetG.gain.value = 0;
 
+    // Finestra granulare ottimizzata (52ms con curva di Hann per ridurre l'effetto eco/flanger)
     const bufLen = ctx.sampleRate * 2;
     const sawBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const winBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
@@ -250,10 +304,11 @@
     for (let i = 0; i < bufLen; i++) {
       const p = i / bufLen;
       sD[i] = p;
-      wD[i] = Math.sin(Math.PI * p);
+      // Curva di Hann (0.5 - 0.5*cos(2*pi*p)) per crossfade a energia costante tra i grani
+      wD[i] = 0.5 * (1 - Math.cos(2 * Math.PI * p));
     }
 
-    const GRAIN = 0.085;
+    const GRAIN = 0.052;
     const d1 = ctx.createDelay(1.0);
     const d2 = ctx.createDelay(1.0);
     const g1 = ctx.createGain();
@@ -288,15 +343,18 @@
     wLfo1.connect(g1.gain);
     wLfo2.connect(g2.gain);
 
+    // Percorso pulito (dry)
     mediaNode.connect(dryG);
-    dryG.connect(ctx.destination);
+    dryG.connect(warmShelf);
+
+    // Percorso intonato (wet)
     mediaNode.connect(d1);
     d1.connect(g1);
     g1.connect(wetG);
     mediaNode.connect(d2);
     d2.connect(g2);
     g2.connect(wetG);
-    wetG.connect(ctx.destination);
+    wetG.connect(warmShelf);
 
     const t0 = ctx.currentTime + 0.02;
     lfo1.start(t0, 0);
@@ -304,14 +362,28 @@
     lfo2.start(t0, 1.0);
     wLfo2.start(t0, 1.0);
 
-    pitchEngine = { dryG, wetG, lfo1, lfo2, wLfo1, wLfo2, GRAIN };
+    pitchEngine = { dryG, wetG, lfo1, lfo2, wLfo1, wLfo2, GRAIN, lpFilter, warmShelf };
+    aggiornaFiltroHiFi();
   }
+
+  // Collega l'aggiornamento del filtro Hi-Fi ai controlli velocità
+  const sliderVelEl = document.getElementById('sliderVel');
+  if (sliderVelEl) sliderVelEl.addEventListener('input', aggiornaFiltroHiFi);
+  document.querySelectorAll('.speed-btn').forEach(b => b.addEventListener('click', () => setTimeout(aggiornaFiltroHiFi, 10)));
+  chkCleanAudio.addEventListener('change', aggiornaFiltroHiFi);
 
   if (typeof videoPlayer !== 'undefined') {
     videoPlayer.addEventListener('play', function() {
-      initPitchEngine();
-      ensureAudioCtx();
-      aggiornaPitch(false);
+      const tc = pitchSemitoni * 100 + pitchCentesimi;
+      const sliderVel = document.getElementById('sliderVel');
+      const vel = sliderVel ? parseFloat(sliderVel.value) : 1.0;
+      // Attiva WebAudio solo se serve davvero (cambio pitch o filtro Hi-Fi al rallentatore), lasciando bypass puro a 100% / 0st
+      if (Math.abs(tc) > 0.05 || (chkCleanAudio.checked && vel < 0.85) || mediaNode) {
+        initPitchEngine();
+        ensureAudioCtx();
+        aggiornaPitch(false);
+        aggiornaFiltroHiFi();
+      }
     });
   }
 
@@ -382,7 +454,7 @@
 
     if (typeof modalitaMedia !== 'undefined') {
       avvisoYtPitch.style.display = (modalitaMedia === 'youtube' && Math.abs(tc) > 0.05) ? 'block' : 'none';
-      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && !videoPlayer.paused && !mediaNode) {
+      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && !videoPlayer.paused && !mediaNode && Math.abs(tc) > 0.05) {
         initPitchEngine();
       }
     }
@@ -514,10 +586,10 @@
   // --- 3. SISTEMA ANNOTAZIONI APPLE PENCIL SU PDF ---
   const STORAGE_ANNOTS = 'jazzmagic_pdf_annotations_v1';
   let annotMode = false;
-  let annotTool = 'pen'; // 'pen' | 'highlighter' | 'eraser'
+  let annotTool = 'pen';
   let annotColor = '#ef4444';
   let annotOnlyPencil = false;
-  let annotHistory = []; // stack per Annulla ultimo tratto { pdfKey, pageNum }
+  let annotHistory = [];
 
   function getAnnotationsMap() {
     try { return JSON.parse(localStorage.getItem(STORAGE_ANNOTS) || '{}'); } catch (e) { return {}; }
@@ -531,7 +603,6 @@
     return (typeof currentPdfName !== 'undefined' && currentPdfName) ? currentPdfName : null;
   }
 
-  // Barra strumenti annotazione sotto pdf-bar
   const pannelloDx = document.getElementById('pannelloDx');
   const pdfBar = pannelloDx ? pannelloDx.querySelector('.pdf-bar') : null;
   const areaPdfEl = document.getElementById('areaPdf');
@@ -546,7 +617,6 @@
     const annotBar = document.createElement('div');
     annotBar.className = 'annot-toolbar';
 
-    // Colori penna / evidenziatore
     const colori = [
       { hex: '#ef4444', title: 'Rosso Penna', type: 'pen' },
       { hex: '#2563eb', title: 'Blu Penna', type: 'pen' },
@@ -588,7 +658,6 @@
       if (!pdfKey) return;
       const map = getAnnotationsMap();
       if (!map[pdfKey]) return;
-      // Trova l'ultimo tratto registrato nello stack
       while (annotHistory.length > 0) {
         const last = annotHistory.pop();
         if (last.pdfKey === pdfKey && map[pdfKey][last.pageNum] && map[pdfKey][last.pageNum].length > 0) {
@@ -745,7 +814,6 @@
         const ny = (e.clientY - rect.top) / rect.height;
         currentStroke.pts.push([Number(nx.toFixed(4)), Number(ny.toFixed(4))]);
 
-        // Disegna incrementalmente per fluidità massima con Apple Pencil
         const ctx = overlay.getContext('2d');
         const len = currentStroke.pts.length;
         if (len >= 2) {
@@ -781,7 +849,6 @@
     });
   }
 
-  // Osserva automaticamente ogni volta che il PDF viene renderizzato o zoomato
   if (areaPdfEl) {
     const obs = new MutationObserver(() => {
       attaccaOverlayAnnotazioni();
