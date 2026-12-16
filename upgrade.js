@@ -1,11 +1,10 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.7';
+  document.title = 'Jazzmagic Guitar Studio Suite 1.9';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.7';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.9';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.7';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.9';
 
-  // Sblocca selezione MP3 fisici su iPadOS
   const inpMediaFix = document.getElementById('inputMediaLocale');
   if (inpMediaFix) inpMediaFix.removeAttribute('accept');
 
@@ -17,7 +16,6 @@
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
     '.btn-note.active{background:var(--gold);color:#09090b;border-color:var(--gold)}',
 
-    /* VISTE DOPPIO SCHERMO & IPAD */
     'body.view-solo-video .sidebar-libreria, body.view-solo-video #divisoreCentrale, body.view-solo-video #pannelloDx { display: none !important; }',
     'body.view-solo-video #pannelloSx { width: 100% !important; max-width: 100% !important; height: 100% !important; padding: 6px !important; }',
     'body.view-solo-video .media-box { width: 100% !important; height: 100% !important; background: #000 !important; }',
@@ -29,18 +27,19 @@
     'body.view-solo-pdf #pannelloSx { width: 100% !important; height: auto !important; max-height: 38vh !important; flex: 0 0 auto !important; border-top: 1px solid var(--border); padding: 6px 10px !important; }',
     'body.view-solo-pdf .media-box { display: none !important; }',
 
-    /* LIVELLO ANNOTAZIONI APPLE PENCIL SU PDF */
     '.pdf-page-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }',
     '.pdf-annot-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }',
     '.annot-active .pdf-annot-canvas { pointer-events: auto; touch-action: none; cursor: crosshair; }',
     '.annot-toolbar { background: #141419; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; display: none; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.78rem; }',
     '.annot-toolbar.open { display: flex; }',
     '.color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #52525b; cursor: pointer; padding: 0; }',
-    '.color-dot.active { border-color: #ffffff; transform: scale(1.15); box-shadow: 0 0 6px rgba(255,255,255,0.6); }'
+    '.color-dot.active { border-color: #ffffff; transform: scale(1.15); box-shadow: 0 0 6px rgba(255,255,255,0.6); }',
+    '.btn-del-single { color: #f87171; font-weight: 700; padding: 1px 5px; border-radius: 4px; cursor: pointer; margin-left: 2px; }',
+    '.btn-del-single:hover { background: rgba(239, 68, 68, 0.25); }'
   ].join('');
   document.head.appendChild(styleEl);
 
-  // --- 1. PULSANTI VISTA DOPPIO SCHERMO (COMPLETA / SOLO VIDEO / SOLO PDF) ---
+  // --- 1. PULSANTI VISTA DOPPIO SCHERMO ---
   const topBar = document.querySelector('.top-cloud-bar');
   const btnBlocca = document.getElementById('btnBloccaSuite');
   if (topBar && btnBlocca) {
@@ -80,20 +79,35 @@
     topBar.insertBefore(viewGroup, btnBlocca);
   }
 
-  // --- 2. PANNELLO INTONAZIONE, PULIZIA AUDIO AL RALLENTATORE, DIAPASON E METRONOMO ---
+  // --- 2. MOTORE AUDIO STUDIO 4-TAP + INTONAZIONE + METRONOMO ---
   const controlsBox = document.querySelector('.controls-box');
+  let studio4TapMode = false;
 
-  // Aggiunge toggle pulizia audio Hi-Fi sotto la checkbox Time-Stretch esistente
+  const rowEngine = document.createElement('div');
+  rowEngine.className = 'row-flex';
+  rowEngine.style.cssText = 'justify-content:space-between;background:#141419;border:1px solid var(--border);border-radius:6px;padding:6px 8px;';
+
+  const lblEngine = document.createElement('span');
+  lblEngine.style.cssText = 'font-size:0.78rem;font-weight:600;color:#93c5fd;';
+  lblEngine.textContent = '🎧 Motore Audio Slow-Down:';
+
+  const btnToggleEngine = document.createElement('button');
+  btnToggleEngine.type = 'button';
+  btnToggleEngine.className = 'btn btn-sm';
+  btnToggleEngine.textContent = 'Standard Browser';
+
   const chkCleanAudio = document.createElement('input');
   chkCleanAudio.type = 'checkbox';
   chkCleanAudio.checked = true;
-  if (controlsBox) {
-    const lblClean = document.createElement('label');
-    lblClean.style.cssText = 'font-size:0.78rem;color:#93c5fd;display:flex;align-items:center;gap:6px;cursor:pointer;';
-    lblClean.appendChild(chkCleanAudio);
-    lblClean.appendChild(document.createTextNode('🎧 Filtro Hi-Fi al rallentatore (riduce artefatti metallici sotto il 75%)'));
-    controlsBox.appendChild(lblClean);
-  }
+  const lblClean = document.createElement('label');
+  lblClean.style.cssText = 'font-size:0.74rem;color:var(--text-muted);display:flex;align-items:center;gap:4px;cursor:pointer;';
+  lblClean.appendChild(chkCleanAudio);
+  lblClean.appendChild(document.createTextNode('Filtro Hi-Fi'));
+
+  rowEngine.appendChild(lblEngine);
+  rowEngine.appendChild(btnToggleEngine);
+  rowEngine.appendChild(lblClean);
+  if (controlsBox) controlsBox.appendChild(rowEngine);
 
   const boxPitch = document.createElement('div');
   boxPitch.className = 'box-pitch';
@@ -152,7 +166,7 @@
 
   const avvisoYtPitch = document.createElement('div');
   avvisoYtPitch.style.cssText = 'display:none;font-size:0.72rem;color:#fca5a5';
-  avvisoYtPitch.textContent = 'Nota: il cambio intonazione agisce su file locali (MP3/MP4) e URL diretti, non su YouTube.';
+  avvisoYtPitch.textContent = 'Nota: Studio 4-Tap e cambio intonazione agiscono su file locali (MP3/MP4) e URL diretti, non su YouTube.';
 
   boxPitch.appendChild(rigaTop); boxPitch.appendChild(rigaSemi); boxPitch.appendChild(rigaCent); boxPitch.appendChild(avvisoYtPitch);
 
@@ -222,14 +236,14 @@
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = '💾 Memoria locale, audio Hi-Fi & note Apple Pencil attivi';
+    badgeMem.textContent = '💾 Cancellazione singola + coppia & Studio 4-Tap';
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
 
   let audioCtx = null;
   let mediaNode = null;
-  let pitchEngine = null;
+  let quadEngine = null;
   let pitchSemitoni = 0;
   let pitchCentesimi = 0;
 
@@ -243,32 +257,24 @@
   }
 
   function aggiornaFiltroHiFi() {
-    if (!pitchEngine || !audioCtx) return;
+    if (!quadEngine || !audioCtx) return;
     const sliderVelEl = document.getElementById('sliderVel');
     const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
     const attivo = chkCleanAudio.checked && vel < 0.85;
+    const targetFreq = attivo ? Math.max(3600, Math.min(18000, 3000 + Math.pow(vel, 1.3) * 14500)) : 20000;
+    const warmGain = attivo ? Math.min(3.2, (0.85 - vel) * 4.5) : 0;
 
-    // Filtro passa-basso adattivo per eliminare gli artefatti metallici ad alta frequenza del time-stretch
-    // A 100% -> 20000 Hz (trasparente); a 50% -> ~5800 Hz; a 25% -> ~3800 Hz (caldo e naturale per chitarra)
-    const targetFreq = attivo ? Math.max(3200, Math.min(18000, 2600 + Math.pow(vel, 1.35) * 14000)) : 20000;
-    const targetQ = attivo ? 0.55 : 0.0001;
-
-    // Leggero boost sui medio-bassi (180 Hz) per compensare lo svuotamento del time-stretch lento
-    const warmGain = attivo ? Math.min(3.5, (0.85 - vel) * 5.0) : 0;
-
-    pitchEngine.lpFilter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.03);
-    pitchEngine.lpFilter.Q.setTargetAtTime(targetQ, audioCtx.currentTime, 0.03);
-    pitchEngine.warmShelf.gain.setTargetAtTime(warmGain, audioCtx.currentTime, 0.03);
+    quadEngine.lpFilter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.03);
+    quadEngine.warmShelf.gain.setTargetAtTime(warmGain, audioCtx.currentTime, 0.03);
   }
 
-  function initPitchEngine() {
+  function initQuadEngine() {
     if (mediaNode || typeof videoPlayer === 'undefined') return;
     const ctx = ensureAudioCtx();
     if (!ctx) return;
 
     mediaNode = ctx.createMediaElementSource(videoPlayer);
 
-    // Stadio di pulizia Hi-Fi in uscita (LowShelf caldo + LowPass anti-artefatti + Compressore morbido)
     const warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'lowshelf';
     warmShelf.frequency.value = 190;
@@ -277,12 +283,12 @@
     const lpFilter = ctx.createBiquadFilter();
     lpFilter.type = 'lowpass';
     lpFilter.frequency.value = 20000;
-    lpFilter.Q.value = 0.0001;
+    lpFilter.Q.value = 0.5;
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -16;
     compressor.knee.value = 18;
-    compressor.ratio.value = 2.2;
+    compressor.ratio.value = 2.0;
     compressor.attack.value = 0.015;
     compressor.release.value = 0.18;
 
@@ -295,7 +301,6 @@
     dryG.gain.value = 1;
     wetG.gain.value = 0;
 
-    // Finestra granulare ottimizzata (52ms con curva di Hann per ridurre l'effetto eco/flanger)
     const bufLen = ctx.sampleRate * 2;
     const sawBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const winBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
@@ -304,86 +309,149 @@
     for (let i = 0; i < bufLen; i++) {
       const p = i / bufLen;
       sD[i] = p;
-      // Curva di Hann (0.5 - 0.5*cos(2*pi*p)) per crossfade a energia costante tra i grani
-      wD[i] = 0.5 * (1 - Math.cos(2 * Math.PI * p));
+      const s = Math.sin(Math.PI * p);
+      wD[i] = 0.5 * s * s;
     }
 
-    const GRAIN = 0.052;
-    const d1 = ctx.createDelay(1.0);
-    const d2 = ctx.createDelay(1.0);
-    const g1 = ctx.createGain();
-    const g2 = ctx.createGain();
-    g1.gain.value = 0;
-    g2.gain.value = 0;
+    const GRAIN = 0.068;
+    const taps = [];
+    const t0 = ctx.currentTime + 0.03;
 
-    const lfo1 = ctx.createBufferSource();
-    const lfo2 = ctx.createBufferSource();
-    lfo1.buffer = sawBuf;
-    lfo2.buffer = sawBuf;
-    lfo1.loop = true;
-    lfo2.loop = true;
+    for (let k = 0; k < 4; k++) {
+      const delay = ctx.createDelay(1.0);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
 
-    const depth1 = ctx.createGain();
-    const depth2 = ctx.createGain();
-    depth1.gain.value = GRAIN;
-    depth2.gain.value = GRAIN;
+      const lfo = ctx.createBufferSource();
+      lfo.buffer = sawBuf;
+      lfo.loop = true;
 
-    lfo1.connect(depth1);
-    depth1.connect(d1.delayTime);
-    lfo2.connect(depth2);
-    depth2.connect(d2.delayTime);
+      const depth = ctx.createGain();
+      depth.gain.value = GRAIN;
+      lfo.connect(depth);
+      depth.connect(delay.delayTime);
 
-    const wLfo1 = ctx.createBufferSource();
-    const wLfo2 = ctx.createBufferSource();
-    wLfo1.buffer = winBuf;
-    wLfo2.buffer = winBuf;
-    wLfo1.loop = true;
-    wLfo2.loop = true;
+      const wLfo = ctx.createBufferSource();
+      wLfo.buffer = winBuf;
+      wLfo.loop = true;
+      wLfo.connect(gain.gain);
 
-    wLfo1.connect(g1.gain);
-    wLfo2.connect(g2.gain);
+      mediaNode.connect(delay);
+      delay.connect(gain);
+      gain.connect(wetG);
 
-    // Percorso pulito (dry)
+      const offset = (k * 0.5);
+      lfo.start(t0, offset);
+      wLfo.start(t0, offset);
+
+      taps.push({ lfo, wLfo });
+    }
+
     mediaNode.connect(dryG);
     dryG.connect(warmShelf);
-
-    // Percorso intonato (wet)
-    mediaNode.connect(d1);
-    d1.connect(g1);
-    g1.connect(wetG);
-    mediaNode.connect(d2);
-    d2.connect(g2);
-    g2.connect(wetG);
     wetG.connect(warmShelf);
 
-    const t0 = ctx.currentTime + 0.02;
-    lfo1.start(t0, 0);
-    wLfo1.start(t0, 0);
-    lfo2.start(t0, 1.0);
-    wLfo2.start(t0, 1.0);
-
-    pitchEngine = { dryG, wetG, lfo1, lfo2, wLfo1, wLfo2, GRAIN, lpFilter, warmShelf };
+    quadEngine = { dryG, wetG, taps, GRAIN, lpFilter, warmShelf };
     aggiornaFiltroHiFi();
   }
 
-  // Collega l'aggiornamento del filtro Hi-Fi ai controlli velocità
+  function syncAudioProcessing(salva) {
+    if (salva === undefined) salva = true;
+    const tc = pitchSemitoni * 100 + pitchCentesimi;
+    const userRatio = Math.pow(2, tc / 1200);
+    const hz = 440 * userRatio;
+
+    valSemi.textContent = (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni;
+    valCent.textContent = (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1));
+    spanRiepilogo.textContent =
+      (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni + ' st | ' +
+      (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1)) + ' ct (' + hz.toFixed(1) + ' Hz)';
+
+    const tunerHzEl = document.getElementById('tunerHzInfo');
+    if (tunerHzEl) tunerHzEl.textContent = 'La = ' + hz.toFixed(1) + ' Hz';
+
+    if (tunerOsc && activeNoteBtn && audioCtx) {
+      const semiNota = parseFloat(activeNoteBtn.dataset.semi);
+      tunerOsc.frequency.setTargetAtTime(hz * Math.pow(2, semiNota / 12), audioCtx.currentTime, 0.01);
+    }
+
+    const is432 = pitchSemitoni === 0 && Math.abs(pitchCentesimi - (-31.77)) < 0.2;
+    const is440 = pitchSemitoni === 0 && Math.abs(pitchCentesimi) < 0.05;
+    btn432.classList.toggle('btn-gold', is432);
+    btn440.classList.toggle('btn-gold', is440);
+
+    const sliderVelEl = document.getElementById('sliderVel');
+    const checkPitchEl = document.getElementById('checkPitch');
+    const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
+    const isLocalOrUrl = (typeof modalitaMedia === 'undefined') || modalitaMedia === 'local' || modalitaMedia === 'url';
+    const use4TapSlowdown = studio4TapMode && isLocalOrUrl && vel < 0.99 && (!checkPitchEl || checkPitchEl.checked);
+
+    if (typeof videoPlayer !== 'undefined' && isLocalOrUrl) {
+      if (use4TapSlowdown) {
+        videoPlayer.preservesPitch = false;
+        videoPlayer.mozPreservesPitch = false;
+        videoPlayer.webkitPreservesPitch = false;
+      } else {
+        const keep = checkPitchEl ? checkPitchEl.checked : true;
+        videoPlayer.preservesPitch = keep;
+        videoPlayer.mozPreservesPitch = keep;
+        videoPlayer.webkitPreservesPitch = keep;
+      }
+    }
+
+    const effectiveRatio = use4TapSlowdown ? (userRatio / Math.max(0.2, vel)) : userRatio;
+    const needsWebAudio = Math.abs(effectiveRatio - 1.0) > 0.002;
+
+    if (typeof modalitaMedia !== 'undefined') {
+      avvisoYtPitch.style.display = (modalitaMedia === 'youtube' && (Math.abs(tc) > 0.05 || studio4TapMode)) ? 'block' : 'none';
+      if (isLocalOrUrl && !videoPlayer.paused && !mediaNode && (needsWebAudio || (chkCleanAudio.checked && vel < 0.85))) {
+        initQuadEngine();
+      }
+    }
+
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+    if (quadEngine && audioCtx) {
+      quadEngine.dryG.gain.setTargetAtTime(needsWebAudio ? 0 : 1, audioCtx.currentTime, 0.015);
+      quadEngine.wetG.gain.setTargetAtTime(needsWebAudio ? 1 : 0, audioCtx.currentTime, 0.015);
+      const freq = (1 - effectiveRatio) / quadEngine.GRAIN;
+      const rate = freq * 2;
+      quadEngine.taps.forEach(t => {
+        t.lfo.playbackRate.value = rate;
+        t.wLfo.playbackRate.value = Math.abs(rate);
+      });
+      aggiornaFiltroHiFi();
+    }
+
+    if (salva) salvaPresetBrano();
+  }
+
+  btnToggleEngine.addEventListener('click', function() {
+    studio4TapMode = !studio4TapMode;
+    btnToggleEngine.textContent = studio4TapMode ? 'Studio 4-Tap (Hi-Fi)' : 'Standard Browser';
+    btnToggleEngine.classList.toggle('btn-green', studio4TapMode);
+    if (studio4TapMode && typeof videoPlayer !== 'undefined' && !videoPlayer.paused) {
+      initQuadEngine();
+    }
+    syncAudioProcessing(false);
+  });
+
   const sliderVelEl = document.getElementById('sliderVel');
-  if (sliderVelEl) sliderVelEl.addEventListener('input', aggiornaFiltroHiFi);
-  document.querySelectorAll('.speed-btn').forEach(b => b.addEventListener('click', () => setTimeout(aggiornaFiltroHiFi, 10)));
+  const checkPitchEl = document.getElementById('checkPitch');
+  if (sliderVelEl) sliderVelEl.addEventListener('input', () => syncAudioProcessing(false));
+  if (checkPitchEl) checkPitchEl.addEventListener('change', () => syncAudioProcessing(false));
+  document.querySelectorAll('.speed-btn').forEach(b => b.addEventListener('click', () => setTimeout(() => syncAudioProcessing(false), 15)));
   chkCleanAudio.addEventListener('change', aggiornaFiltroHiFi);
 
   if (typeof videoPlayer !== 'undefined') {
     videoPlayer.addEventListener('play', function() {
       const tc = pitchSemitoni * 100 + pitchCentesimi;
-      const sliderVel = document.getElementById('sliderVel');
-      const vel = sliderVel ? parseFloat(sliderVel.value) : 1.0;
-      // Attiva WebAudio solo se serve davvero (cambio pitch o filtro Hi-Fi al rallentatore), lasciando bypass puro a 100% / 0st
-      if (Math.abs(tc) > 0.05 || (chkCleanAudio.checked && vel < 0.85) || mediaNode) {
-        initPitchEngine();
+      const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
+      if (studio4TapMode || Math.abs(tc) > 0.05 || (chkCleanAudio.checked && vel < 0.85) || mediaNode) {
+        initQuadEngine();
         ensureAudioCtx();
-        aggiornaPitch(false);
-        aggiornaFiltroHiFi();
       }
+      syncAudioProcessing(false);
     });
   }
 
@@ -407,7 +475,7 @@
         pitchCentesimi = archivio[nome].ct || 0;
         sliderSemi.value = pitchSemitoni;
         sliderCent.value = pitchCentesimi;
-        aggiornaPitch(false);
+        syncAudioProcessing(false);
       }
     } catch (e) {}
   }
@@ -427,63 +495,14 @@
     }
   }
 
-  function aggiornaPitch(salva) {
-    if (salva === undefined) salva = true;
-    const tc = pitchSemitoni * 100 + pitchCentesimi;
-    const rt = Math.pow(2, tc / 1200);
-    const hz = 440 * rt;
-
-    valSemi.textContent = (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni;
-    valCent.textContent = (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1));
-    spanRiepilogo.textContent =
-      (pitchSemitoni > 0 ? '+' : '') + pitchSemitoni + ' st | ' +
-      (pitchCentesimi > 0 ? '+' : '') + Number(pitchCentesimi.toFixed(1)) + ' ct (' + hz.toFixed(1) + ' Hz)';
-
-    const tunerHzEl = document.getElementById('tunerHzInfo');
-    if (tunerHzEl) tunerHzEl.textContent = 'La = ' + hz.toFixed(1) + ' Hz';
-
-    if (tunerOsc && activeNoteBtn && audioCtx) {
-      const semiNota = parseFloat(activeNoteBtn.dataset.semi);
-      tunerOsc.frequency.setTargetAtTime(hz * Math.pow(2, semiNota / 12), audioCtx.currentTime, 0.01);
-    }
-
-    const is432 = pitchSemitoni === 0 && Math.abs(pitchCentesimi - (-31.77)) < 0.2;
-    const is440 = pitchSemitoni === 0 && Math.abs(pitchCentesimi) < 0.05;
-    btn432.classList.toggle('btn-gold', is432);
-    btn440.classList.toggle('btn-gold', is440);
-
-    if (typeof modalitaMedia !== 'undefined') {
-      avvisoYtPitch.style.display = (modalitaMedia === 'youtube' && Math.abs(tc) > 0.05) ? 'block' : 'none';
-      if ((modalitaMedia === 'local' || modalitaMedia === 'url') && !videoPlayer.paused && !mediaNode && Math.abs(tc) > 0.05) {
-        initPitchEngine();
-      }
-    }
-
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-
-    if (pitchEngine && audioCtx) {
-      const active = Math.abs(tc) > 0.05;
-      pitchEngine.dryG.gain.setTargetAtTime(active ? 0 : 1, audioCtx.currentTime, 0.015);
-      pitchEngine.wetG.gain.setTargetAtTime(active ? 1 : 0, audioCtx.currentTime, 0.015);
-      const freq = (1 - rt) / pitchEngine.GRAIN;
-      const rate = freq * 2;
-      pitchEngine.lfo1.playbackRate.value = rate;
-      pitchEngine.lfo2.playbackRate.value = rate;
-      pitchEngine.wLfo1.playbackRate.value = Math.abs(rate);
-      pitchEngine.wLfo2.playbackRate.value = Math.abs(rate);
-    }
-
-    if (salva) salvaPresetBrano();
-  }
-
-  sliderSemi.addEventListener('input', function(e) { pitchSemitoni = parseInt(e.target.value, 10) || 0; aggiornaPitch(true); });
-  sliderCent.addEventListener('input', function(e) { pitchCentesimi = parseFloat(e.target.value) || 0; aggiornaPitch(true); });
-  btnSemiMeno.addEventListener('click', function() { pitchSemitoni = Math.max(-12, pitchSemitoni - 1); sliderSemi.value = pitchSemitoni; aggiornaPitch(true); });
-  btnSemiPiu.addEventListener('click', function() { pitchSemitoni = Math.min(12, pitchSemitoni + 1); sliderSemi.value = pitchSemitoni; aggiornaPitch(true); });
-  btnCentMeno.addEventListener('click', function() { pitchCentesimi = Math.max(-100, Number((pitchCentesimi - 1).toFixed(1))); sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
-  btnCentPiu.addEventListener('click', function() { pitchCentesimi = Math.min(100, Number((pitchCentesimi + 1).toFixed(1))); sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
-  btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; aggiornaPitch(true); });
-  btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; aggiornaPitch(true); });
+  sliderSemi.addEventListener('input', function(e) { pitchSemitoni = parseInt(e.target.value, 10) || 0; syncAudioProcessing(true); });
+  sliderCent.addEventListener('input', function(e) { pitchCentesimi = parseFloat(e.target.value) || 0; syncAudioProcessing(true); });
+  btnSemiMeno.addEventListener('click', function() { pitchSemitoni = Math.max(-12, pitchSemitoni - 1); sliderSemi.value = pitchSemitoni; syncAudioProcessing(true); });
+  btnSemiPiu.addEventListener('click', function() { pitchSemitoni = Math.min(12, pitchSemitoni + 1); sliderSemi.value = pitchSemitoni; syncAudioProcessing(true); });
+  btnCentMeno.addEventListener('click', function() { pitchCentesimi = Math.max(-100, Number((pitchCentesimi - 1).toFixed(1))); sliderCent.value = pitchCentesimi; syncAudioProcessing(true); });
+  btnCentPiu.addEventListener('click', function() { pitchCentesimi = Math.min(100, Number((pitchCentesimi + 1).toFixed(1))); sliderCent.value = pitchCentesimi; syncAudioProcessing(true); });
+  btn432.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = Number((1200 * Math.log2(432 / 440)).toFixed(2)); sliderSemi.value = 0; sliderCent.value = pitchCentesimi; syncAudioProcessing(true); });
+  btn440.addEventListener('click', function() { pitchSemitoni = 0; pitchCentesimi = 0; sliderSemi.value = 0; sliderCent.value = 0; syncAudioProcessing(true); });
 
   noteBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -856,7 +875,7 @@
     obs.observe(areaPdfEl, { childList: true });
   }
 
-  // --- 4. PERSISTENZA LOCALE INDEXEDDB + PRESET BRANI ---
+  // --- 4. PERSISTENZA LOCALE INDEXEDDB + CANCELLAZIONE SINGOLO ELEMENTO / COPPIA ---
   let dbLocale = null;
   if (window.indexedDB) {
     const reqDb = indexedDB.open('JazzmagicLocalDB_v2', 1);
@@ -904,6 +923,112 @@
     const tx = dbLocale.transaction('files', 'readwrite');
     filesMediaLocali.forEach(f => tx.objectStore('files').put({ id: 'aud:' + f.name, t: 'aud', n: f.name, b: f }));
     filesPdfLocali.forEach(f => tx.objectStore('files').put({ id: 'pdf:' + f.name, t: 'pdf', n: f.name, b: f }));
+  }
+
+  function eliminaSingoloElementoeCoppia(tipo, nomeFile) {
+    const getBase = (n) => n.replace(/\.[^/.]+$/, '').toLowerCase().trim();
+    const baseTarget = getBase(nomeFile);
+
+    if (tipo === 'media') {
+      // Cerca se esiste un PDF abbinato con lo stesso nome base
+      const pdfCollegato = (typeof filesPdfLocali !== 'undefined')
+        ? filesPdfLocali.find(p => getBase(p.name) === baseTarget)
+        : null;
+
+      // Rimuovi il file audio/video
+      if (typeof filesMediaLocali !== 'undefined') {
+        filesMediaLocali = filesMediaLocali.filter(f => f.name !== nomeFile);
+      }
+      if (dbLocale) {
+        const tx = dbLocale.transaction(['files', 'session'], 'readwrite');
+        tx.objectStore('files').delete('aud:' + nomeFile);
+        if (typeof currentMediaName !== 'undefined' && currentMediaName === nomeFile) {
+          tx.objectStore('session').delete('m');
+          if (typeof chiudiMedia === 'function') chiudiMedia();
+        }
+      }
+
+      // Se presente, rimuovi anche il PDF abbinato come richiesto
+      if (pdfCollegato) {
+        if (typeof filesPdfLocali !== 'undefined') {
+          filesPdfLocali = filesPdfLocali.filter(p => p.name !== pdfCollegato.name);
+        }
+        if (dbLocale) {
+          const tx2 = dbLocale.transaction(['files', 'session'], 'readwrite');
+          tx2.objectStore('files').delete('pdf:' + pdfCollegato.name);
+          if (typeof currentPdfName !== 'undefined' && currentPdfName === pdfCollegato.name) {
+            tx2.objectStore('session').delete('p');
+            if (typeof chiudiPdf === 'function') chiudiPdf();
+          }
+        }
+      }
+    } else if (tipo === 'pdf') {
+      if (typeof filesPdfLocali !== 'undefined') {
+        filesPdfLocali = filesPdfLocali.filter(p => p.name !== nomeFile);
+      }
+      if (dbLocale) {
+        const tx = dbLocale.transaction(['files', 'session'], 'readwrite');
+        tx.objectStore('files').delete('pdf:' + nomeFile);
+        if (typeof currentPdfName !== 'undefined' && currentPdfName === nomeFile) {
+          tx.objectStore('session').delete('p');
+          if (typeof chiudiPdf === 'function') chiudiPdf();
+        }
+      }
+    }
+
+    if (typeof aggiornaLibreriaUI === 'function') aggiornaLibreriaUI();
+  }
+
+  function aggiungiPulsantiEliminaInLibreria() {
+    const listaMediaEl = document.getElementById('listaMedia');
+    const listaPdfEl = document.getElementById('listaPdf');
+
+    if (listaMediaEl) {
+      listaMediaEl.querySelectorAll('.item-file').forEach(row => {
+        if (row.querySelector('.btn-del-single')) return;
+        const nameEl = row.querySelector('.item-nome');
+        const nome = nameEl ? (nameEl.getAttribute('title') || nameEl.textContent) : '';
+        if (!nome) return;
+
+        const delBtn = document.createElement('span');
+        delBtn.className = 'btn-del-single';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Rimuovi questo brano (e l\'eventuale PDF abbinato) dalla memoria';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          eliminaSingoloElementoeCoppia('media', nome);
+        });
+        row.appendChild(delBtn);
+      });
+    }
+
+    if (listaPdfEl) {
+      listaPdfEl.querySelectorAll('.item-file').forEach(row => {
+        if (row.querySelector('.btn-del-single')) return;
+        const nameEl = row.querySelector('.item-nome');
+        const nome = nameEl ? (nameEl.getAttribute('title') || nameEl.textContent) : '';
+        if (!nome) return;
+
+        const delBtn = document.createElement('span');
+        delBtn.className = 'btn-del-single';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Rimuovi questa partitura PDF dalla memoria';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          eliminaSingoloElementoeCoppia('pdf', nome);
+        });
+        row.appendChild(delBtn);
+      });
+    }
+  }
+
+  const listeLibreriaContainer = document.querySelector('.liste-libreria');
+  if (listeLibreriaContainer) {
+    const libObserver = new MutationObserver(() => {
+      aggiungiPulsantiEliminaInLibreria();
+    });
+    libObserver.observe(listeLibreriaContainer, { childList: true, subtree: true });
+    setTimeout(aggiungiPulsantiEliminaInLibreria, 150);
   }
 
   const inpCartella = document.getElementById('inputCartella');
