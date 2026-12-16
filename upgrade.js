@@ -1,9 +1,9 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 2.0';
+  document.title = 'Jazzmagic Guitar Studio Suite 2.1';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 2.0';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 2.1';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 2.0';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 2.1';
 
   const inpMediaFix = document.getElementById('inputMediaLocale');
   if (inpMediaFix) inpMediaFix.removeAttribute('accept');
@@ -80,9 +80,9 @@
     topBar.insertBefore(viewGroup, btnBlocca);
   }
 
-  // --- 2. MOTORE AUDIO STUDIO 4-TAP + INTONAZIONE + METRONOMO ---
+  // --- 2. MOTORE AUDIO NATIVO + EQ STUDIO CHITARRA + INTONAZIONE + METRONOMO ---
   const controlsBox = document.querySelector('.controls-box');
-  let studio4TapMode = false;
+  let guitarEqMode = false;
 
   const rowEngine = document.createElement('div');
   rowEngine.className = 'row-flex';
@@ -90,24 +90,20 @@
 
   const lblEngine = document.createElement('span');
   lblEngine.style.cssText = 'font-size:0.78rem;font-weight:600;color:#93c5fd;';
-  lblEngine.textContent = '🎧 Motore Audio Slow-Down:';
+  lblEngine.textContent = '🎧 Profilo Audio Slow-Down:';
 
   const btnToggleEngine = document.createElement('button');
   btnToggleEngine.type = 'button';
   btnToggleEngine.className = 'btn btn-sm';
-  btnToggleEngine.textContent = 'Standard Browser';
+  btnToggleEngine.textContent = 'Audio Diretto (Nativo)';
 
-  const chkCleanAudio = document.createElement('input');
-  chkCleanAudio.type = 'checkbox';
-  chkCleanAudio.checked = true;
-  const lblClean = document.createElement('label');
-  lblClean.style.cssText = 'font-size:0.74rem;color:var(--text-muted);display:flex;align-items:center;gap:4px;cursor:pointer;';
-  lblClean.appendChild(chkCleanAudio);
-  lblClean.appendChild(document.createTextNode('Filtro Hi-Fi'));
+  const lblEngineInfo = document.createElement('span');
+  lblEngineInfo.style.cssText = 'font-size:0.72rem;color:var(--text-muted);';
+  lblEngineInfo.textContent = 'WSOLA Originale';
 
   rowEngine.appendChild(lblEngine);
   rowEngine.appendChild(btnToggleEngine);
-  rowEngine.appendChild(lblClean);
+  rowEngine.appendChild(lblEngineInfo);
   if (controlsBox) controlsBox.appendChild(rowEngine);
 
   const boxPitch = document.createElement('div');
@@ -167,7 +163,7 @@
 
   const avvisoYtPitch = document.createElement('div');
   avvisoYtPitch.style.cssText = 'display:none;font-size:0.72rem;color:#fca5a5;margin-top:2px;';
-  avvisoYtPitch.textContent = '⚠️ Modalità YouTube attiva: Studio 4-Tap e cambio intonazione funzionano solo su file locali (MP3/MP4) e URL diretti.';
+  avvisoYtPitch.textContent = '⚠️ Modalità YouTube attiva: EQ Studio Chitarra e cambio intonazione funzionano solo su file locali (MP3/MP4) e URL diretti.';
 
   boxPitch.appendChild(rigaTop); boxPitch.appendChild(rigaSemi); boxPitch.appendChild(rigaCent);
 
@@ -238,14 +234,14 @@
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = '💾 Suite 2.0 • Studio 4-Tap & WebAudio Clock';
+    badgeMem.textContent = '💾 Suite 2.1 • Native Slow-Down + EQ Chitarra';
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
 
   let audioCtx = null;
   let mediaNode = null;
-  let quadEngine = null;
+  let dspChain = null;
   let pitchSemitoni = 0;
   let pitchCentesimi = 0;
 
@@ -265,46 +261,78 @@
     rowEngine.classList.toggle('dsp-disabled', isYt);
   }
 
-  function aggiornaFiltroHiFi() {
-    if (!quadEngine || !audioCtx) return;
+  function aggiornaCatenaEqChitarra() {
+    if (!dspChain || !audioCtx) return;
     const sliderVelEl = document.getElementById('sliderVel');
     const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
-    const attivo = chkCleanAudio.checked && vel < 0.85;
-    const targetFreq = attivo ? Math.max(3600, Math.min(18000, 3000 + Math.pow(vel, 1.3) * 14500)) : 20000;
-    const warmGain = attivo ? Math.min(3.2, (0.85 - vel) * 4.5) : 0;
+    const now = audioCtx.currentTime;
 
-    quadEngine.lpFilter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.03);
-    quadEngine.warmShelf.gain.setTargetAtTime(warmGain, audioCtx.currentTime, 0.03);
+    if (guitarEqMode) {
+      // Pulizia sub-bassi fangosi durante il rallentamento
+      dspChain.hpFilter.frequency.setTargetAtTime(85, now, 0.03);
+      // Presenza calda sul registro della chitarra jazz/acustica (1.4 kHz)
+      const presenceBoost = vel < 0.95 ? Math.min(3.5, 1.5 + (1.0 - vel) * 3.5) : 1.5;
+      dspChain.guitarPresence.gain.setTargetAtTime(presenceBoost, now, 0.03);
+      // Attenuazione progressiva degli artefatti metallici sulle alte frequenze quando vel < 0.85
+      const lpFreq = vel < 0.85
+        ? Math.max(4800, Math.min(16500, 4200 + Math.pow(vel, 1.25) * 13000))
+        : 16500;
+      dspChain.lpFilter.frequency.setTargetAtTime(lpFreq, now, 0.03);
+      // Calore medio-basso compensativo
+      const warmGain = vel < 0.85 ? Math.min(2.5, (0.85 - vel) * 3.8) : 0.8;
+      dspChain.warmShelf.gain.setTargetAtTime(warmGain, now, 0.03);
+    } else {
+      // Bypass trasparente dell'equalizzatore
+      dspChain.hpFilter.frequency.setTargetAtTime(20, now, 0.03);
+      dspChain.guitarPresence.gain.setTargetAtTime(0, now, 0.03);
+      dspChain.lpFilter.frequency.setTargetAtTime(20000, now, 0.03);
+      dspChain.warmShelf.gain.setTargetAtTime(0, now, 0.03);
+    }
   }
 
-  function initQuadEngine() {
+  function initDspChain() {
     if (mediaNode || typeof videoPlayer === 'undefined') return;
     const ctx = ensureAudioCtx();
     if (!ctx) return;
 
     mediaNode = ctx.createMediaElementSource(videoPlayer);
 
+    // Filtri EQ Studio Chitarra
+    const hpFilter = ctx.createBiquadFilter();
+    hpFilter.type = 'highpass';
+    hpFilter.frequency.value = 20;
+    hpFilter.Q.value = 0.7;
+
     const warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'lowshelf';
-    warmShelf.frequency.value = 190;
+    warmShelf.frequency.value = 210;
     warmShelf.gain.value = 0;
+
+    const guitarPresence = ctx.createBiquadFilter();
+    guitarPresence.type = 'peaking';
+    guitarPresence.frequency.value = 1450;
+    guitarPresence.Q.value = 1.1;
+    guitarPresence.gain.value = 0;
 
     const lpFilter = ctx.createBiquadFilter();
     lpFilter.type = 'lowpass';
     lpFilter.frequency.value = 20000;
-    lpFilter.Q.value = 0.5;
+    lpFilter.Q.value = 0.55;
 
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -16;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 2.0;
-    compressor.attack.value = 0.015;
-    compressor.release.value = 0.18;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.knee.value = 16;
+    limiter.ratio.value = 2.2;
+    limiter.attack.value = 0.012;
+    limiter.release.value = 0.16;
 
-    warmShelf.connect(lpFilter);
-    lpFilter.connect(compressor);
-    compressor.connect(ctx.destination);
+    hpFilter.connect(warmShelf);
+    warmShelf.connect(guitarPresence);
+    guitarPresence.connect(lpFilter);
+    lpFilter.connect(limiter);
+    limiter.connect(ctx.destination);
 
+    // Ramo Dry (bypass puro a 0 st | 0 ct) e ramo Wet (solo per trasposizione pitch)
     const dryG = ctx.createGain();
     const wetG = ctx.createGain();
     dryG.gain.value = 1;
@@ -357,11 +385,11 @@
     }
 
     mediaNode.connect(dryG);
-    dryG.connect(warmShelf);
-    wetG.connect(warmShelf);
+    dryG.connect(hpFilter);
+    wetG.connect(hpFilter);
 
-    quadEngine = { dryG, wetG, taps, GRAIN, lpFilter, warmShelf };
-    aggiornaFiltroHiFi();
+    dspChain = { dryG, wetG, taps, GRAIN, hpFilter, warmShelf, guitarPresence, lpFilter };
+    aggiornaCatenaEqChitarra();
   }
 
   function syncAudioProcessing(salva) {
@@ -391,57 +419,51 @@
     btn432.classList.toggle('btn-gold', is432);
     btn440.classList.toggle('btn-gold', is440);
 
-    const sliderVelEl = document.getElementById('sliderVel');
     const checkPitchEl = document.getElementById('checkPitch');
-    const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
     const isLocalOrUrl = (typeof modalitaMedia === 'undefined') || modalitaMedia === 'local' || modalitaMedia === 'url';
-    const use4TapSlowdown = studio4TapMode && isLocalOrUrl && vel < 0.99 && (!checkPitchEl || checkPitchEl.checked);
 
+    // Lo slow-down usa SEMPRE il motore nativo WSOLA del browser (qualità massima senza artefatti granulari)
     if (typeof videoPlayer !== 'undefined' && isLocalOrUrl) {
-      if (use4TapSlowdown) {
-        videoPlayer.preservesPitch = false;
-        videoPlayer.mozPreservesPitch = false;
-        videoPlayer.webkitPreservesPitch = false;
-      } else {
-        const keep = checkPitchEl ? checkPitchEl.checked : true;
-        videoPlayer.preservesPitch = keep;
-        videoPlayer.mozPreservesPitch = keep;
-        videoPlayer.webkitPreservesPitch = keep;
-      }
+      const keep = checkPitchEl ? checkPitchEl.checked : true;
+      videoPlayer.preservesPitch = keep;
+      videoPlayer.mozPreservesPitch = keep;
+      videoPlayer.webkitPreservesPitch = keep;
     }
 
-    const effectiveRatio = use4TapSlowdown ? (userRatio / Math.max(0.2, vel)) : userRatio;
-    const needsWebAudio = Math.abs(effectiveRatio - 1.0) > 0.002;
+    // Il pitch-shifter Web Audio entra in funzione SOLO se l'utente cambia semitoni o centesimi
+    const needsPitchShift = Math.abs(userRatio - 1.0) > 0.002;
+    const needsWebAudioGraph = needsPitchShift || guitarEqMode;
 
     if (typeof modalitaMedia !== 'undefined') {
-      if (isLocalOrUrl && !videoPlayer.paused && !mediaNode && (needsWebAudio || (chkCleanAudio.checked && vel < 0.85))) {
-        initQuadEngine();
+      if (isLocalOrUrl && !videoPlayer.paused && !mediaNode && needsWebAudioGraph) {
+        initDspChain();
       }
     }
 
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 
-    if (quadEngine && audioCtx) {
-      quadEngine.dryG.gain.setTargetAtTime(needsWebAudio ? 0 : 1, audioCtx.currentTime, 0.015);
-      quadEngine.wetG.gain.setTargetAtTime(needsWebAudio ? 1 : 0, audioCtx.currentTime, 0.015);
-      const freq = (1 - effectiveRatio) / quadEngine.GRAIN;
+    if (dspChain && audioCtx) {
+      dspChain.dryG.gain.setTargetAtTime(needsPitchShift ? 0 : 1, audioCtx.currentTime, 0.015);
+      dspChain.wetG.gain.setTargetAtTime(needsPitchShift ? 1 : 0, audioCtx.currentTime, 0.015);
+      const freq = (1 - userRatio) / dspChain.GRAIN;
       const rate = freq * 2;
-      quadEngine.taps.forEach(t => {
+      dspChain.taps.forEach(t => {
         t.lfo.playbackRate.value = rate;
         t.wLfo.playbackRate.value = Math.abs(rate);
       });
-      aggiornaFiltroHiFi();
+      aggiornaCatenaEqChitarra();
     }
 
     if (salva) salvaPresetBrano();
   }
 
   btnToggleEngine.addEventListener('click', function() {
-    studio4TapMode = !studio4TapMode;
-    btnToggleEngine.textContent = studio4TapMode ? 'Studio 4-Tap (Hi-Fi)' : 'Standard Browser';
-    btnToggleEngine.classList.toggle('btn-green', studio4TapMode);
-    if (studio4TapMode && typeof videoPlayer !== 'undefined' && !videoPlayer.paused) {
-      initQuadEngine();
+    guitarEqMode = !guitarEqMode;
+    btnToggleEngine.textContent = guitarEqMode ? 'EQ Studio Chitarra' : 'Audio Diretto (Nativo)';
+    btnToggleEngine.classList.toggle('btn-green', guitarEqMode);
+    lblEngineInfo.textContent = guitarEqMode ? 'Presenza + Filtro Hi-Fi' : 'WSOLA Originale';
+    if (guitarEqMode && typeof videoPlayer !== 'undefined' && !videoPlayer.paused) {
+      initDspChain();
     }
     syncAudioProcessing(false);
   });
@@ -451,14 +473,12 @@
   if (sliderVelEl) sliderVelEl.addEventListener('input', () => syncAudioProcessing(false));
   if (checkPitchEl) checkPitchEl.addEventListener('change', () => syncAudioProcessing(false));
   document.querySelectorAll('.speed-btn').forEach(b => b.addEventListener('click', () => setTimeout(() => syncAudioProcessing(false), 15)));
-  chkCleanAudio.addEventListener('change', aggiornaFiltroHiFi);
 
   if (typeof videoPlayer !== 'undefined') {
     videoPlayer.addEventListener('play', function() {
       const tc = pitchSemitoni * 100 + pitchCentesimi;
-      const vel = sliderVelEl ? parseFloat(sliderVelEl.value) : 1.0;
-      if (studio4TapMode || Math.abs(tc) > 0.05 || (chkCleanAudio.checked && vel < 0.85) || mediaNode) {
-        initQuadEngine();
+      if (guitarEqMode || Math.abs(tc) > 0.05 || mediaNode) {
+        initDspChain();
         ensureAudioCtx();
       }
       syncAudioProcessing(false);
