@@ -1,16 +1,17 @@
 (function() {
-  document.title = 'Jazzmagic Guitar Studio Suite 1.9';
+  document.title = 'Jazzmagic Guitar Studio Suite 2.0';
   const titoloLogin = document.querySelector('.box-login h1');
-  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 1.9';
+  if (titoloLogin) titoloLogin.textContent = 'Jazzmagic Guitar Studio Suite 2.0';
   const badgeTop = document.querySelector('.brand-badge');
-  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 1.9';
+  if (badgeTop) badgeTop.textContent = '🎸 Jazzmagic 2.0';
 
   const inpMediaFix = document.getElementById('inputMediaLocale');
   if (inpMediaFix) inpMediaFix.removeAttribute('accept');
 
   const styleEl = document.createElement('style');
   styleEl.textContent = [
-    '.box-pitch,.box-tools{background:#141419;border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:4px}',
+    '.box-pitch,.box-tools{background:#141419;border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:4px;transition:opacity 0.2s}',
+    '.dsp-disabled{opacity:0.42;pointer-events:none;user-select:none}',
     '.badge-mem{font-size:0.7rem;color:var(--green);text-align:center;padding:2px 0}',
     '.tuner-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}',
     '.btn-note{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);padding:4px 2px;border-radius:4px;font-size:0.74rem;cursor:pointer;font-weight:600}',
@@ -85,7 +86,7 @@
 
   const rowEngine = document.createElement('div');
   rowEngine.className = 'row-flex';
-  rowEngine.style.cssText = 'justify-content:space-between;background:#141419;border:1px solid var(--border);border-radius:6px;padding:6px 8px;';
+  rowEngine.style.cssText = 'justify-content:space-between;background:#141419;border:1px solid var(--border);border-radius:6px;padding:6px 8px;transition:opacity 0.2s;';
 
   const lblEngine = document.createElement('span');
   lblEngine.style.cssText = 'font-size:0.78rem;font-weight:600;color:#93c5fd;';
@@ -165,10 +166,10 @@
   rigaCent.appendChild(lblCent); rigaCent.appendChild(btnCentMeno); rigaCent.appendChild(sliderCent); rigaCent.appendChild(btnCentPiu);
 
   const avvisoYtPitch = document.createElement('div');
-  avvisoYtPitch.style.cssText = 'display:none;font-size:0.72rem;color:#fca5a5';
-  avvisoYtPitch.textContent = 'Nota: Studio 4-Tap e cambio intonazione agiscono su file locali (MP3/MP4) e URL diretti, non su YouTube.';
+  avvisoYtPitch.style.cssText = 'display:none;font-size:0.72rem;color:#fca5a5;margin-top:2px;';
+  avvisoYtPitch.textContent = '⚠️ Modalità YouTube attiva: Studio 4-Tap e cambio intonazione funzionano solo su file locali (MP3/MP4) e URL diretti.';
 
-  boxPitch.appendChild(rigaTop); boxPitch.appendChild(rigaSemi); boxPitch.appendChild(rigaCent); boxPitch.appendChild(avvisoYtPitch);
+  boxPitch.appendChild(rigaTop); boxPitch.appendChild(rigaSemi); boxPitch.appendChild(rigaCent);
 
   const boxTools = document.createElement('div');
   boxTools.className = 'box-tools';
@@ -228,6 +229,7 @@
   boxTools.appendChild(rigaMetro); boxTools.appendChild(lblTuner); boxTools.appendChild(tunerGrid);
 
   if (controlsBox) {
+    controlsBox.appendChild(avvisoYtPitch);
     controlsBox.appendChild(boxPitch);
     controlsBox.appendChild(boxTools);
   }
@@ -236,7 +238,7 @@
   if (sidebar) {
     const badgeMem = document.createElement('div');
     badgeMem.className = 'badge-mem';
-    badgeMem.textContent = '💾 Cancellazione singola + coppia & Studio 4-Tap';
+    badgeMem.textContent = '💾 Suite 2.0 • Studio 4-Tap & WebAudio Clock';
     const listeEl = sidebar.querySelector('.liste-libreria');
     if (listeEl) sidebar.insertBefore(badgeMem, listeEl);
   }
@@ -254,6 +256,13 @@
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
     return audioCtx;
+  }
+
+  function aggiornaStatoControlliYt() {
+    const isYt = (typeof modalitaMedia !== 'undefined' && modalitaMedia === 'youtube');
+    avvisoYtPitch.style.display = isYt ? 'block' : 'none';
+    boxPitch.classList.toggle('dsp-disabled', isYt);
+    rowEngine.classList.toggle('dsp-disabled', isYt);
   }
 
   function aggiornaFiltroHiFi() {
@@ -357,6 +366,8 @@
 
   function syncAudioProcessing(salva) {
     if (salva === undefined) salva = true;
+    aggiornaStatoControlliYt();
+
     const tc = pitchSemitoni * 100 + pitchCentesimi;
     const userRatio = Math.pow(2, tc / 1200);
     const hz = 440 * userRatio;
@@ -403,7 +414,6 @@
     const needsWebAudio = Math.abs(effectiveRatio - 1.0) > 0.002;
 
     if (typeof modalitaMedia !== 'undefined') {
-      avvisoYtPitch.style.display = (modalitaMedia === 'youtube' && (Math.abs(tc) > 0.05 || studio4TapMode)) ? 'block' : 'none';
       if (isLocalOrUrl && !videoPlayer.paused && !mediaNode && (needsWebAudio || (chkCleanAudio.checked && vel < 0.85))) {
         initQuadEngine();
       }
@@ -455,6 +465,12 @@
     });
   }
 
+  const ytContainerEl = document.getElementById('ytContainer');
+  if (ytContainerEl) {
+    const ytObs = new MutationObserver(() => aggiornaStatoControlliYt());
+    ytObs.observe(ytContainerEl, { attributes: true, childList: true });
+  }
+
   const PITCH_TRACKS_KEY = 'jazzmagic_pitch_tracks_v1';
 
   function salvaPresetBrano() {
@@ -473,10 +489,13 @@
       if (archivio[nome]) {
         pitchSemitoni = archivio[nome].st || 0;
         pitchCentesimi = archivio[nome].ct || 0;
-        sliderSemi.value = pitchSemitoni;
-        sliderCent.value = pitchCentesimi;
-        syncAudioProcessing(false);
+      } else {
+        pitchSemitoni = 0;
+        pitchCentesimi = 0;
       }
+      sliderSemi.value = pitchSemitoni;
+      sliderCent.value = pitchCentesimi;
+      syncAudioProcessing(false);
     } catch (e) {}
   }
 
@@ -535,8 +554,11 @@
     });
   });
 
+  // --- METRONOMO CON LOOKAHEAD SCHEDULER WEB AUDIO (ZERO JITTER) ---
   let metroBpm = 100;
-  let metroTimer = null;
+  let metroRunning = false;
+  let metroSchedulerId = null;
+  let nextNoteTime = 0.0;
   let metroBeat = 0;
   let tapTimes = [];
 
@@ -544,42 +566,51 @@
     metroBpm = Math.min(240, Math.max(40, Math.round(nuovo)));
     valBpm.textContent = metroBpm;
     sliderBpm.value = metroBpm;
-    if (metroTimer) {
-      stopMetronomo();
-      startMetronomo();
-    }
   }
 
-  function clickMetronomo() {
+  function scheduleMetronomeClick(beatNumber, time) {
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const isAccent = (metroBeat % 4 === 0);
-    osc.frequency.setValueAtTime(isAccent ? 1150 : 820, ctx.currentTime);
-    gain.gain.setValueAtTime(0.25, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
+    const isAccent = (beatNumber % 4 === 0);
+    osc.frequency.setValueAtTime(isAccent ? 1150 : 820, time);
+    gain.gain.setValueAtTime(0.25, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.05);
-    metroBeat++;
+    osc.start(time);
+    osc.stop(time + 0.05);
+  }
+
+  function metronomeScheduler() {
+    if (!metroRunning || !audioCtx) return;
+    const lookahead = 0.12;
+    while (nextNoteTime < audioCtx.currentTime + lookahead) {
+      scheduleMetronomeClick(metroBeat, nextNoteTime);
+      nextNoteTime += 60.0 / metroBpm;
+      metroBeat++;
+    }
+    metroSchedulerId = setTimeout(metronomeScheduler, 25);
   }
 
   function startMetronomo() {
-    if (metroTimer) return;
-    ensureAudioCtx();
+    if (metroRunning) return;
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    metroRunning = true;
     metroBeat = 0;
-    clickMetronomo();
-    metroTimer = setInterval(clickMetronomo, 60000 / metroBpm);
+    nextNoteTime = ctx.currentTime + 0.02;
     btnMetroStart.textContent = '⏹ Stop';
     btnMetroStart.classList.add('btn-red');
+    metronomeScheduler();
   }
 
   function stopMetronomo() {
-    if (metroTimer) {
-      clearInterval(metroTimer);
-      metroTimer = null;
+    metroRunning = false;
+    if (metroSchedulerId) {
+      clearTimeout(metroSchedulerId);
+      metroSchedulerId = null;
     }
     btnMetroStart.textContent = '▶ Start';
     btnMetroStart.classList.remove('btn-red');
@@ -588,7 +619,7 @@
   sliderBpm.addEventListener('input', function(e) { setBpm(parseInt(e.target.value, 10)); });
   btnBpmMeno.addEventListener('click', function() { setBpm(metroBpm - 1); });
   btnBpmPiu.addEventListener('click', function() { setBpm(metroBpm + 1); });
-  btnMetroStart.addEventListener('click', function() { metroTimer ? stopMetronomo() : startMetronomo(); });
+  btnMetroStart.addEventListener('click', function() { metroRunning ? stopMetronomo() : startMetronomo(); });
 
   btnTap.addEventListener('click', function() {
     const now = performance.now();
@@ -777,12 +808,27 @@
     });
   }
 
+  function sincronizzaDimensioniOverlay() {
+    document.querySelectorAll('.pdf-page-wrap').forEach(wrap => {
+      const pdfCv = wrap.querySelector('canvas.pdf-canvas');
+      const overlay = wrap.querySelector('canvas.pdf-annot-canvas');
+      if (pdfCv && overlay && (overlay.width !== pdfCv.width || overlay.height !== pdfCv.height)) {
+        overlay.width = pdfCv.width;
+        overlay.height = pdfCv.height;
+        ridisegnaCanvasPagina(overlay, Number(overlay.dataset.pageNum));
+      }
+    });
+  }
+
   function attaccaOverlayAnnotazioni() {
     if (!areaPdfEl) return;
     const pdfCanvases = areaPdfEl.querySelectorAll('canvas.pdf-canvas');
     pdfCanvases.forEach((pdfCv, index) => {
-      if (pdfCv.parentElement && pdfCv.parentElement.classList.contains('pdf-page-wrap')) return;
       const pageNum = index + 1;
+      if (pdfCv.parentElement && pdfCv.parentElement.classList.contains('pdf-page-wrap')) {
+        sincronizzaDimensioniOverlay();
+        return;
+      }
 
       const wrap = document.createElement('div');
       wrap.className = 'pdf-page-wrap';
@@ -795,6 +841,15 @@
       overlay.height = pdfCv.height;
       overlay.dataset.pageNum = String(pageNum);
       wrap.appendChild(overlay);
+
+      const attrObs = new MutationObserver(() => {
+        if (overlay.width !== pdfCv.width || overlay.height !== pdfCv.height) {
+          overlay.width = pdfCv.width;
+          overlay.height = pdfCv.height;
+          ridisegnaCanvasPagina(overlay, pageNum);
+        }
+      });
+      attrObs.observe(pdfCv, { attributes: true, attributeFilter: ['width', 'height'] });
 
       ridisegnaCanvasPagina(overlay, pageNum);
 
@@ -872,7 +927,7 @@
     const obs = new MutationObserver(() => {
       attaccaOverlayAnnotazioni();
     });
-    obs.observe(areaPdfEl, { childList: true });
+    obs.observe(areaPdfEl, { childList: true, subtree: true });
   }
 
   // --- 4. PERSISTENZA LOCALE INDEXEDDB + CANCELLAZIONE SINGOLO ELEMENTO / COPPIA ---
@@ -930,12 +985,10 @@
     const baseTarget = getBase(nomeFile);
 
     if (tipo === 'media') {
-      // Cerca se esiste un PDF abbinato con lo stesso nome base
       const pdfCollegato = (typeof filesPdfLocali !== 'undefined')
         ? filesPdfLocali.find(p => getBase(p.name) === baseTarget)
         : null;
 
-      // Rimuovi il file audio/video
       if (typeof filesMediaLocali !== 'undefined') {
         filesMediaLocali = filesMediaLocali.filter(f => f.name !== nomeFile);
       }
@@ -948,7 +1001,6 @@
         }
       }
 
-      // Se presente, rimuovi anche il PDF abbinato come richiesto
       if (pdfCollegato) {
         if (typeof filesPdfLocali !== 'undefined') {
           filesPdfLocali = filesPdfLocali.filter(p => p.name !== pdfCollegato.name);
@@ -1071,6 +1123,15 @@
     btnAzzera.addEventListener('click', function() {
       stopTunerNote();
       stopMetronomo();
+      pitchSemitoni = 0;
+      pitchCentesimi = 0;
+      sliderSemi.value = 0;
+      sliderCent.value = 0;
+      syncAudioProcessing(false);
+      try {
+        localStorage.removeItem(PITCH_TRACKS_KEY);
+        localStorage.removeItem(STORAGE_ANNOTS);
+      } catch (e) {}
       if (dbLocale) {
         const tx = dbLocale.transaction(['files', 'session'], 'readwrite');
         tx.objectStore('files').clear();
@@ -1099,4 +1160,6 @@
 
     headerMedia.insertBefore(btnToggleCtrl, headerMedia.firstChild);
   }
+
+  aggiornaStatoControlliYt();
 })();
