@@ -827,7 +827,6 @@
       ridisegnaCanvasPagina(cv, pNum);
     });
   }
-  window.jazzRidisegnaNote = ridisegnaTutteAnnotazioni;
 
   function sincronizzaDimensioniOverlay() {
     document.querySelectorAll('.pdf-page-wrap').forEach(wrap => {
