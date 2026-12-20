@@ -304,15 +304,54 @@
     var btnPdf = creaLink('pdf', 'Tocca per aprire la finestra dello spartito. Su iPad: tieni premuto e scegli "Apri in nuova finestra"');
     var btnAiuto = document.createElement('button');
     btnAiuto.type = 'button'; btnAiuto.className = 'btn btn-sm'; btnAiuto.textContent = '❔';
-    btnAiuto.addEventListener('click', function () {
-      alert('SCHERMO ESTERNO SU iPAD\n\n' +
-        '1) Tieni PREMUTO (non toccare) il pulsante 🎬 Video oppure 🎼 Spartito.\n' +
-        '2) Nel menu scegli "Apri in nuova finestra".\n' +
-        '3) Trascina la nuova finestra sul monitor esterno.\n\n' +
-        'Se tocchi soltanto il pulsante, si apre una scheda normale di Safari: ' +
-        'tienila premuta e scegli "Sposta in una nuova finestra".\n\n' +
-        'Il pulsante diventa verde quando lo schermo esterno e\' collegato.');
-    });
+    function urlRuolo(ruolo) {
+      var u = new URL(location.href);
+      u.search = '?schermo=' + ruolo;
+      u.hash = '';
+      return u.toString();
+    }
+    function copia(testo, bottone, etichettaOk) {
+      var fatto = function () {
+        var prima = bottone.textContent;
+        bottone.textContent = '✅ Copiato!';
+        setTimeout(function () { bottone.textContent = prima; }, 2000);
+      };
+      var manuale = function () { window.prompt('Copia questo link (tieni premuto, Seleziona tutto, Copia):', testo); };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(testo).then(fatto, manuale);
+        } else { manuale(); }
+      } catch (e) { manuale(); }
+    }
+    function apriGuida() {
+      if (document.getElementById('guidaSchermo')) return;
+      var ov = document.createElement('div');
+      ov.id = 'guidaSchermo';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;';
+      var box = document.createElement('div');
+      box.style.cssText = 'background:#1e1e24;border:1px solid #383842;border-radius:12px;padding:18px;max-width:520px;width:100%;color:#f4f4f5;font-size:.9rem;line-height:1.45;display:flex;flex-direction:column;gap:10px;max-height:92vh;overflow:auto;';
+      box.innerHTML = '<strong style="font-size:1.05rem;">🖥 Schermo esterno su iPad</strong>' +
+        '<div>1. Premi <b>uno</b> dei due pulsanti qui sotto: il link viene copiato.</div>' +
+        '<div>2. Apri una <b>nuova finestra di Safari</b>: tieni premuta l\'icona di Safari nel Dock e scegli "Nuova finestra" (oppure ⌘N con la tastiera).</div>' +
+        '<div>3. Nella nuova finestra tocca la barra degli indirizzi, <b>incolla</b> il link e premi Invio.</div>' +
+        '<div>4. Trascina quella finestra sul monitor esterno.</div>' +
+        '<div style="color:#a1a1aa;font-size:.8rem;">Puoi fare due finestre, una per il video e una per lo spartito. Il pulsante in alto diventa verde quando sono collegate.</div>';
+      var riga = document.createElement('div');
+      riga.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+      var cv = document.createElement('button'); cv.type = 'button'; cv.className = 'btn btn-primary'; cv.textContent = '📋 Copia link VIDEO';
+      var cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn btn-primary'; cp.textContent = '📋 Copia link SPARTITO';
+      var ch = document.createElement('button'); ch.type = 'button'; ch.className = 'btn'; ch.textContent = 'Chiudi';
+      cv.addEventListener('click', function () { copia(urlRuolo('video'), cv); });
+      cp.addEventListener('click', function () { copia(urlRuolo('pdf'), cp); });
+      ch.addEventListener('click', function () { ov.remove(); });
+      riga.appendChild(cv); riga.appendChild(cp); riga.appendChild(ch);
+      box.appendChild(riga);
+      ov.appendChild(box);
+      ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
+    }
+    btnAiuto.textContent = '📋 Come si fa';
+    btnAiuto.addEventListener('click', apriGuida);
 
     gruppo.appendChild(etichetta);
     gruppo.appendChild(btnVideo);
