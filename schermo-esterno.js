@@ -288,16 +288,36 @@
     etichetta.textContent = '🖥 Schermo esterno:';
     etichetta.style.cssText = 'font-size:0.74rem;color:var(--text-muted);white-space:nowrap;';
 
-    var btnVideo = document.createElement('button');
-    btnVideo.type = 'button'; btnVideo.className = 'btn btn-sm';
-    btnVideo.title = 'Apre una finestra con il solo video, da trascinare sullo schermo esterno';
-    var btnPdf = document.createElement('button');
-    btnPdf.type = 'button'; btnPdf.className = 'btn btn-sm';
-    btnPdf.title = 'Apre una finestra con il solo spartito, da trascinare sullo schermo esterno';
+    function creaLink(ruolo, titolo) {
+      var u = new URL(location.href);
+      u.search = '?schermo=' + ruolo;
+      u.hash = '';
+      var a = document.createElement('a');
+      a.href = u.toString();
+      a.target = '_blank';
+      a.className = 'btn btn-sm';
+      a.style.textDecoration = 'none';
+      a.title = titolo;
+      return a;
+    }
+    var btnVideo = creaLink('video', 'Tocca per aprire la finestra del video. Su iPad: tieni premuto e scegli "Apri in nuova finestra"');
+    var btnPdf = creaLink('pdf', 'Tocca per aprire la finestra dello spartito. Su iPad: tieni premuto e scegli "Apri in nuova finestra"');
+    var btnAiuto = document.createElement('button');
+    btnAiuto.type = 'button'; btnAiuto.className = 'btn btn-sm'; btnAiuto.textContent = '❔';
+    btnAiuto.addEventListener('click', function () {
+      alert('SCHERMO ESTERNO SU iPAD\n\n' +
+        '1) Tieni PREMUTO (non toccare) il pulsante 🎬 Video oppure 🎼 Spartito.\n' +
+        '2) Nel menu scegli "Apri in nuova finestra".\n' +
+        '3) Trascina la nuova finestra sul monitor esterno.\n\n' +
+        'Se tocchi soltanto il pulsante, si apre una scheda normale di Safari: ' +
+        'tienila premuta e scegli "Sposta in una nuova finestra".\n\n' +
+        'Il pulsante diventa verde quando lo schermo esterno e\' collegato.');
+    });
 
     gruppo.appendChild(etichetta);
     gruppo.appendChild(btnVideo);
     gruppo.appendChild(btnPdf);
+    gruppo.appendChild(btnAiuto);
     topBar.insertBefore(gruppo, btnBlocca);
 
     var collegati = { video: 0, pdf: 0 };
@@ -319,20 +339,6 @@
         if (bottoni[i].textContent.indexOf(testo) !== -1) { bottoni[i].click(); return; }
       }
     }
-
-    function apri(ruolo) {
-      if (!canale) { alert('Questo browser non supporta la sincronizzazione tra finestre.'); return; }
-      var u = new URL(location.href);
-      u.search = '?schermo=' + ruolo;
-      u.hash = '';
-      var w = window.open(u.toString(), 'jazzmagic_schermo_' + ruolo);
-      if (!w) { alert('Il browser ha bloccato la nuova finestra. Consenti i popup per questo sito e riprova.'); return; }
-      // Sulla finestra principale resta la parte complementare
-      vaiAllaVista(ruolo === 'video' ? 'Solo PDF' : 'Solo Video');
-      inviaStato();
-    }
-    btnVideo.addEventListener('click', function () { apri('video'); });
-    btnPdf.addEventListener('click', function () { apri('pdf'); });
 
     function descrizioneMedia() {
       if (typeof modalitaMedia === 'undefined' || modalitaMedia === 'none') return null;
@@ -380,7 +386,10 @@
         if (d.tipo === 'ciao' && (d.ruolo === 'video' || d.ruolo === 'pdf')) {
           var nuovo = Date.now() - collegati[d.ruolo] > 6000;
           collegati[d.ruolo] = Date.now();
-          if (nuovo) inviaStato();
+          if (nuovo) {
+            vaiAllaVista(d.ruolo === 'video' ? 'Solo PDF' : 'Solo Video');
+            inviaStato();
+          }
           aggiornaPulsanti();
         } else if (d.tipo === 'addio' && (d.ruolo === 'video' || d.ruolo === 'pdf')) {
           collegati[d.ruolo] = 0;
