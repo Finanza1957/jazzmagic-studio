@@ -71,13 +71,40 @@
     attesa.id = 'attesaSchermo';
     attesa.innerHTML = '<div style="font-size:2.4rem">' + (RUOLO === 'video' ? '🎬' : '🎼') + '</div>' +
       '<div id="attesaTesto">In attesa della finestra principale...</div>' +
-      '<small>Tieni aperta la finestra principale di Jazzmagic.<br>Doppio tocco: schermo intero (se supportato).</small>';
+      '<small>Tieni aperta la finestra principale di Jazzmagic.<br>Tocca lo schermo per vedere "Schermo intero" ed "Esci".</small>';
     document.body.appendChild(attesa);
     function mostraAttesa(testo) {
       attesa.style.display = 'flex';
       document.getElementById('attesaTesto').textContent = testo;
     }
     function nascondiAttesa() { attesa.style.display = 'none'; }
+
+    var barra = document.createElement('div');
+    barra.id = 'barraSchermo';
+    barra.style.cssText = 'position:fixed;top:10px;right:10px;z-index:9600;display:none;gap:8px;';
+    function bottoneBarra(testo, fn) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = testo;
+      b.style.cssText = 'background:#282830;color:#f4f4f5;border:1px solid #555;border-radius:8px;padding:8px 12px;font-size:.85rem;cursor:pointer;';
+      b.addEventListener('click', fn);
+      return b;
+    }
+    function pienoSchermo() {
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      } catch (e) {}
+    }
+    barra.appendChild(bottoneBarra('⛶ Schermo intero', pienoSchermo));
+    barra.appendChild(bottoneBarra('✕ Esci da schermo esterno', function () { location.href = location.pathname; }));
+    document.body.appendChild(barra);
+    var timerBarra = null;
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('#barraSchermo')) return;
+      barra.style.display = 'flex';
+      clearTimeout(timerBarra);
+      timerBarra = setTimeout(function () { barra.style.display = 'none'; }, 5000);
+    });
 
     document.addEventListener('dblclick', function () {
       try {
@@ -132,13 +159,31 @@
         };
       });
     }
-    async function leggiConRiprova(id) {
-      for (var i = 0; i < 8; i++) {
-        var b = await leggiDaDb(id);
+    function richiediFile(kind, nome) {
+      return new Promise(function (resolve) {
+        if (!canale) { resolve(null); return; }
+        var h = function (ev) {
+          var d = ev.data;
+          if (d && d.tipo === 'file' && d.kind === kind && d.nome === nome) {
+            canale.removeEventListener('message', h);
+            resolve(d.blob);
+          }
+        };
+        canale.addEventListener('message', h);
+        canale.postMessage({ tipo: 'richiedi-file', kind: kind, nome: nome });
+        setTimeout(function () { canale.removeEventListener('message', h); resolve(null); }, 40000);
+      });
+    }
+    async function ottieniFile(kind, nome) {
+      for (var i = 0; i < 3; i++) {
+        var b = await leggiDaDb(kind + ':' + nome);
         if (b) return b;
-        await new Promise(function (r) { setTimeout(r, 700); });
+        await new Promise(function (r) { setTimeout(r, 600); });
       }
-      return null;
+      mostraAttesa('Trasferisco "' + nome + '" dalla finestra principale...');
+      var trasferito = await richiediFile(kind, nome);
+      if (trasferito) nascondiAttesa();
+      return trasferito;
     }
 
     var chiaveMedia = null, chiavePdf = null, caricando = false;
@@ -152,7 +197,7 @@
         } else if (m.m === 'url') {
           consenti = true; origMedia(m.url, m.nome || 'Audio', true); consenti = false;
         } else {
-          var blob = await leggiConRiprova('aud:' + m.nome);
+          var blob = await ottieniFile('aud', m.nome);
           if (!blob) { mostraAttesa('Impossibile trovare "' + m.nome + '" nella memoria di questo browser.'); return; }
           consenti = true; origMedia(URL.createObjectURL(blob), m.nome, false); consenti = false;
         }
@@ -172,7 +217,7 @@
         if (p.url) {
           sorgente = normalizzaUrlAruba(p.url);
         } else {
-          var blob = await leggiConRiprova('pdf:' + p.nome);
+          var blob = await ottieniFile('pdf', p.nome);
           if (!blob) { mostraAttesa('Impossibile trovare "' + p.nome + '" nella memoria di questo browser.'); return; }
           sorgente = { data: await blob.arrayBuffer() };
         }
@@ -218,6 +263,7 @@
         }
         var km = JSON.stringify(s.media);
         if (km !== chiaveMedia) {
+          if (caricando) return;
           chiaveMedia = km;
           nascondiAttesa();
           caricaMediaSecondario(s.media);
@@ -234,6 +280,7 @@
         }
         var kp = JSON.stringify(s.pdf);
         if (kp !== chiavePdf) {
+          if (caricando) return;
           chiavePdf = kp;
           nascondiAttesa();
           caricaPdfSecondario(s.pdf);
@@ -242,9 +289,14 @@
         if (caricando) return;
         nascondiAttesa();
         var area = document.getElementById('areaPdf');
-        if (area && area.scrollHeight > 0 && typeof s.scroll === 'number') {
-          var target = s.scroll * area.scrollHeight;
-          if (Math.abs(area.scrollTop - target) > 2) area.scrollTop = target;
+        if (area && area.scrollHeight > 0) {
+          var target = null;
+          if (typeof s.auto === 'number') {
+            target = s.auto * Math.max(0, area.scrollHeight - area.clientHeight);
+          } else if (typeof s.scroll === 'number') {
+            target = s.scroll * area.scrollHeight;
+          }
+          if (target !== null && Math.abs(area.scrollTop - target) > 2) area.scrollTop = target;
         }
       }
     }
@@ -283,92 +335,24 @@
     if (!topBar || !btnBlocca) return;
 
     var gruppo = document.createElement('div');
-    gruppo.style.cssText = 'display:flex;gap:4px;align-items:center;';
-    var etichetta = document.createElement('span');
-    etichetta.textContent = '🖥 Schermo esterno:';
-    etichetta.style.cssText = 'font-size:0.74rem;color:var(--text-muted);white-space:nowrap;';
-
-    function creaLink(ruolo, titolo) {
-      var u = new URL(location.href);
-      u.search = '?schermo=' + ruolo;
-      u.hash = '';
-      var a = document.createElement('a');
-      a.href = u.toString();
-      a.target = '_blank';
-      a.className = 'btn btn-sm';
-      a.style.textDecoration = 'none';
-      a.title = titolo;
-      return a;
-    }
-    var btnVideo = creaLink('video', 'Tocca per aprire la finestra del video. Su iPad: tieni premuto e scegli "Apri in nuova finestra"');
-    var btnPdf = creaLink('pdf', 'Tocca per aprire la finestra dello spartito. Su iPad: tieni premuto e scegli "Apri in nuova finestra"');
-    var btnAiuto = document.createElement('button');
-    btnAiuto.type = 'button'; btnAiuto.className = 'btn btn-sm'; btnAiuto.textContent = '❔';
-    function urlRuolo(ruolo) {
-      var u = new URL(location.href);
-      u.search = '?schermo=' + ruolo;
-      u.hash = '';
-      return u.toString();
-    }
-    function copia(testo, bottone, etichettaOk) {
-      var fatto = function () {
-        var prima = bottone.textContent;
-        bottone.textContent = '✅ Copiato!';
-        setTimeout(function () { bottone.textContent = prima; }, 2000);
-      };
-      var manuale = function () { window.prompt('Copia questo link (tieni premuto, Seleziona tutto, Copia):', testo); };
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(testo).then(fatto, manuale);
-        } else { manuale(); }
-      } catch (e) { manuale(); }
-    }
-    function apriGuida() {
-      if (document.getElementById('guidaSchermo')) return;
-      var ov = document.createElement('div');
-      ov.id = 'guidaSchermo';
-      ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;';
-      var box = document.createElement('div');
-      box.style.cssText = 'background:#1e1e24;border:1px solid #383842;border-radius:12px;padding:18px;max-width:520px;width:100%;color:#f4f4f5;font-size:.9rem;line-height:1.45;display:flex;flex-direction:column;gap:10px;max-height:92vh;overflow:auto;';
-      box.innerHTML = '<strong style="font-size:1.05rem;">🖥 Schermo esterno su iPad</strong>' +
-        '<div>1. Premi <b>uno</b> dei due pulsanti qui sotto: il link viene copiato.</div>' +
-        '<div>2. Apri una <b>nuova finestra di Safari</b>: tieni premuta l\'icona di Safari nel Dock e scegli "Nuova finestra" (oppure ⌘N con la tastiera).</div>' +
-        '<div>3. Nella nuova finestra tocca la barra degli indirizzi, <b>incolla</b> il link e premi Invio.</div>' +
-        '<div>4. Trascina quella finestra sul monitor esterno.</div>' +
-        '<div style="color:#a1a1aa;font-size:.8rem;">Puoi fare due finestre, una per il video e una per lo spartito. Il pulsante in alto diventa verde quando sono collegate.</div>';
-      var riga = document.createElement('div');
-      riga.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
-      var cv = document.createElement('button'); cv.type = 'button'; cv.className = 'btn btn-primary'; cv.textContent = '📋 Copia link VIDEO';
-      var cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn btn-primary'; cp.textContent = '📋 Copia link SPARTITO';
-      var ch = document.createElement('button'); ch.type = 'button'; ch.className = 'btn'; ch.textContent = 'Chiudi';
-      cv.addEventListener('click', function () { copia(urlRuolo('video'), cv); });
-      cp.addEventListener('click', function () { copia(urlRuolo('pdf'), cp); });
-      ch.addEventListener('click', function () { ov.remove(); });
-      riga.appendChild(cv); riga.appendChild(cp); riga.appendChild(ch);
-      box.appendChild(riga);
-      ov.appendChild(box);
-      ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
-      document.body.appendChild(ov);
-    }
-    btnAiuto.textContent = '📋 Come si fa';
-    btnAiuto.addEventListener('click', apriGuida);
-
-    gruppo.appendChild(etichetta);
-    gruppo.appendChild(btnVideo);
-    gruppo.appendChild(btnPdf);
-    gruppo.appendChild(btnAiuto);
+    gruppo.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    var btnSchermo = document.createElement('button');
+    btnSchermo.type = 'button'; btnSchermo.className = 'btn btn-sm';
+    btnSchermo.textContent = '🖥 Schermo esterno';
+    btnSchermo.title = 'Da premere nella SECONDA finestra: la trasforma in schermo esterno sincronizzato';
+    var statoEl = document.createElement('span');
+    statoEl.style.cssText = 'font-size:0.74rem;color:var(--green);white-space:nowrap;';
+    gruppo.appendChild(btnSchermo);
+    gruppo.appendChild(statoEl);
     topBar.insertBefore(gruppo, btnBlocca);
 
     var collegati = { video: 0, pdf: 0 };
-
     function aggiornaPulsanti() {
-      var ora = Date.now();
-      var vOn = ora - collegati.video < 6000;
-      var pOn = ora - collegati.pdf < 6000;
-      btnVideo.textContent = (vOn ? '🟢 ' : '🎬 ') + 'Video';
-      btnPdf.textContent = (pOn ? '🟢 ' : '🎼 ') + 'Spartito';
-      btnVideo.classList.toggle('btn-green', vOn);
-      btnPdf.classList.toggle('btn-green', pOn);
+      var ora = Date.now(), t = [];
+      if (ora - collegati.video < 6000) t.push('🟢 Video');
+      if (ora - collegati.pdf < 6000) t.push('🟢 Spartito');
+      statoEl.textContent = t.join('  ');
+      btnSchermo.classList.toggle('btn-green', t.length > 0);
     }
     aggiornaPulsanti();
 
@@ -378,6 +362,62 @@
         if (bottoni[i].textContent.indexOf(testo) !== -1) { bottoni[i].click(); return; }
       }
     }
+
+    function urlRuolo(ruolo) {
+      var u = new URL(location.href);
+      u.search = '?schermo=' + ruolo;
+      u.hash = '';
+      return u.toString();
+    }
+
+    function apriScelta() {
+      if (document.getElementById('sceltaSchermo')) return;
+      var ov = document.createElement('div');
+      ov.id = 'sceltaSchermo';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;';
+      var box = document.createElement('div');
+      box.style.cssText = 'background:#1e1e24;border:1px solid #383842;border-radius:12px;padding:18px;max-width:500px;width:100%;color:#f4f4f5;font-size:.9rem;line-height:1.45;display:flex;flex-direction:column;gap:10px;';
+      box.innerHTML = '<strong style="font-size:1.05rem;">🖥 Schermo esterno</strong>' +
+        '<div><b>1. Apri la suite in una seconda finestra</b><br>' +
+        '<span style="color:#a1a1aa;font-size:.8rem;">Copia l\'indirizzo, apri una nuova finestra di Safari, incollalo nella barra e trascina la finestra sul monitor. ' +
+        'Oppure prova "Apri in nuova scheda" e sposta la scheda in una finestra.</span></div>' +
+        '<div><b>2. In quella seconda finestra premi di nuovo 🖥 Schermo esterno</b> e scegli cosa mostrare. ' +
+        'La finestra principale deve restare aperta.</div>' +
+        '<div style="color:#a1a1aa;font-size:.8rem;">Le due finestre devono essere nello stesso browser (entrambe Safari, non in navigazione privata).</div>';
+      function pulsante(testo, classe, fn) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn ' + classe; b.textContent = testo;
+        b.addEventListener('click', fn);
+        return b;
+      }
+      function scegli(ruolo) {
+        if (isInRiproduzione() && !confirm('Questa finestra sta riproducendo un brano e diventera\' lo schermo esterno. Continuare?')) return;
+        location.href = urlRuolo(ruolo);
+      }
+      var indirizzo = location.origin + location.pathname;
+      var rigaApri = document.createElement('div');
+      rigaApri.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+      var bCopia = pulsante('📋 Copia indirizzo', '', function () {
+        var ok = function () { var t = bCopia.textContent; bCopia.textContent = '✅ Copiato!'; setTimeout(function () { bCopia.textContent = t; }, 2000); };
+        var man = function () { window.prompt('Copia questo indirizzo:', indirizzo); };
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(indirizzo).then(ok, man); else man(); } catch (e) { man(); }
+      });
+      var aApri = document.createElement('a');
+      aApri.href = indirizzo; aApri.target = '_blank'; aApri.className = 'btn'; aApri.style.textDecoration = 'none';
+      aApri.textContent = '↗ Apri in nuova scheda';
+      rigaApri.appendChild(bCopia); rigaApri.appendChild(aApri);
+      box.appendChild(rigaApri);
+      var tit2 = document.createElement('div');
+      tit2.innerHTML = '<b>Cosa deve mostrare QUESTA finestra?</b> <span style="color:#a1a1aa;font-size:.8rem;">(da premere solo nella seconda)</span>';
+      box.appendChild(tit2);
+      box.appendChild(pulsante('🎬 Solo il VIDEO', 'btn-primary', function () { scegli('video'); }));
+      box.appendChild(pulsante('🎼 Solo lo SPARTITO', 'btn-primary', function () { scegli('pdf'); }));
+      box.appendChild(pulsante('Annulla', '', function () { ov.remove(); }));
+      ov.appendChild(box);
+      ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
+    }
+    btnSchermo.addEventListener('click', apriScelta);
 
     function descrizioneMedia() {
       if (typeof modalitaMedia === 'undefined' || modalitaMedia === 'none') return null;
@@ -399,11 +439,28 @@
       return videoPlayer.playbackRate || 1;
     }
 
+    // Stessa interpolazione usata dalla suite per la "Sync Auto" dello scroll registrato
+    function scrollDaTraccia(t) {
+      var y = puntiScroll[0].y;
+      for (var i = 0; i < puntiScroll.length - 1; i++) {
+        var p1 = puntiScroll[i], p2 = puntiScroll[i + 1];
+        if (t >= p1.t && t <= p2.t) {
+          y = p1.y + ((t - p1.t) / Math.max(0.001, p2.t - p1.t)) * (p2.y - p1.y);
+          break;
+        } else if (t > p2.t) { y = p2.y; }
+      }
+      return y;
+    }
+
     function inviaStato() {
       if (!canale) return;
       var ora = Date.now();
       if (ora - collegati.video > 6000 && ora - collegati.pdf > 6000) return;
       var area = document.getElementById('areaPdf');
+      var autoScroll = null;
+      try {
+        if (syncAutoAttivo && !registrandoScroll && puntiScroll.length > 1) autoScroll = scrollDaTraccia(getTempoCorrente());
+      } catch (e) { autoScroll = null; }
       try {
         canale.postMessage({
           tipo: 'stato',
@@ -413,7 +470,8 @@
           t: getTempoCorrente(),
           play: isInRiproduzione(),
           rate: velocitaEffettiva(),
-          scroll: (area && area.scrollHeight > 0) ? area.scrollTop / area.scrollHeight : 0
+          scroll: (area && area.scrollHeight > 0) ? area.scrollTop / area.scrollHeight : 0,
+          auto: autoScroll
         });
       } catch (e) {}
     }
@@ -430,6 +488,11 @@
             inviaStato();
           }
           aggiornaPulsanti();
+        } else if (d.tipo === 'richiedi-file') {
+          var lista = (d.kind === 'pdf') ? filesPdfLocali : filesMediaLocali;
+          var trovato = null;
+          for (var k = 0; k < lista.length; k++) { if (lista[k].name === d.nome) { trovato = lista[k]; break; } }
+          if (trovato) { try { canale.postMessage({ tipo: 'file', kind: d.kind, nome: d.nome, blob: trovato }); } catch (e) {} }
         } else if (d.tipo === 'addio' && (d.ruolo === 'video' || d.ruolo === 'pdf')) {
           collegati[d.ruolo] = 0;
           aggiornaPulsanti();
